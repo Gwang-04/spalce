@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#2563eb" />
+    <title>캠퍼스 지도 | Splace</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/stats.css" />
+    <link rel="stylesheet" href="css/map.css" />
+    <link rel="stylesheet" href="css/pages.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+    <link rel="stylesheet" href="css/room-summary.css" />
+    <link rel="stylesheet" href="css/campus-editor.css" />
+  </head>
+  <body class="campus-page">
+    <a class="skip-link" href="#main">본문으로 이동</a>
+    <header class="site-header" data-current-page="index.html"></header>
+    <main id="main" class="container">
+      <div class="page-heading">
+        <div>
+          <span class="eyebrow">SOONGSIL UNIVERSITY / SPLACE</span>
+          <h1>캠퍼스 픽셀 지도</h1>
+        </div>
+        <div class="heading-actions">
+          <span class="demo-badge">캠퍼스·호실 색칠 · 브라우저 저장</span>
+          <a id="openCanvas" class="btn btn-primary" href="pixel.html">
+            전체 지도에서 색칠하기
+          </a>
+        </div>
+      </div>
+      <section
+        id="campusStats"
+        class="stats-strip"
+        aria-label="캠퍼스 요약"
+      ></section>
+      <div class="workspace">
+        <section class="primary-content" aria-labelledby="mapTitle">
+          <div class="section-heading">
+            <h2 id="mapTitle">숭실대학교 서울캠퍼스</h2>
+            <span class="small muted">304 × 238 픽셀</span>
+          </div>
+          <section
+            id="campusEditor"
+            class="campus-editor"
+            aria-label="캠퍼스 색칠 도구"
+          ></section>
+          <div class="map-display-controls" aria-label="지도 표시"></div>
+          <!-- 배경 지도, 작품, 건물 윤곽, 이름은 각각 독립적인 레이어입니다. -->
+          <div id="campusMap" class="campus-map"></div>
+          <div class="map-source">
+            <span>공개 좌표 기반 평면 지도 / 초기 예시 + 저장한 작품</span>
+            <div class="map-source-links">
+              <a
+                href="https://ssu.ac.kr/학교소개/캠퍼스안내/캠퍼스맵/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                학교 지도
+                <img src="assets/icons/external-link.svg" alt="" />
+              </a>
+              <a
+                id="campusNaverMap"
+                class="naver-map-link"
+                href="https://map.naver.com/p/search/숭실대학교"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                네이버 지도
+                <img src="assets/icons/external-link.svg" alt="" />
+              </a>
+            </div>
+          </div>
+          <div class="section-heading territory-list-heading">
+            <h2>건물 영역</h2>
+            <span
+              id="buildingCount"
+              class="small muted"
+              aria-live="polite"
+            ></span>
+          </div>
+          <div class="toolbar">
+            <label class="search-field">
+              <span class="sr-only">건물 검색</span>
+              <input
+                id="buildingSearch"
+                type="search"
+                placeholder="건물 이름 검색"
+              />
+            </label>
+            <label>
+              <span class="sr-only">건물 필터</span>
+              <select id="buildingFilter">
+                <option value="all">모든 영역</option>
+                <option value="mine">내 학과 우세</option>
+              </select>
+            </label>
+          </div>
+          <div id="mapBuildingSummary" class="map-building-summary"></div>
+          <div id="buildingEmpty" class="empty-state" hidden>
+            <h3>해당하는 건물이 없어요</h3>
+            <button id="resetBuildingSearch" class="btn" type="button">
+              전체 영역 보기
+            </button>
+          </div>
+        </section>
+        <aside class="ranking-panel">
+          <section class="sidebar-section" aria-labelledby="selectionTitle">
+            <div class="section-heading">
+              <h2 id="selectionTitle">선택 영역</h2>
+              <span class="small muted">공유 지도</span>
+            </div>
+            <h3 id="selectedRegionName">전체 캠퍼스</h3>
+            <p id="selectedRegionLeader" class="winner-line"></p>
+            <div id="selectedRegionOccupancy" class="area-occupancy"></div>
+            <dl class="info-list">
+              <dt>영역 크기</dt>
+              <dd id="selectedRegionCapacity"></dd>
+              <dt>내 학과</dt>
+              <dd id="selectedRegionMine"></dd>
+            </dl>
+            <a
+              id="selectedRegionDetails"
+              class="text-link small"
+              href="building.html"
+              hidden
+            >
+              영역 상세 →
+            </a>
+            <a
+              id="selectedFloorPlan"
+              class="btn floor-shortcut"
+              href="floor.html?building=info&amp;floor=1"
+              hidden
+            >
+              층별 구조도 열기
+            </a>
+          </section>
+          <section
+            id="pixelInspector"
+            class="sidebar-section"
+            aria-labelledby="pixelInfoTitle"
+            hidden
+          >
+            <div class="section-heading">
+              <h2 id="pixelInfoTitle">선택 픽셀</h2>
+              <span id="pixelCoordinates" class="small muted"></span>
+            </div>
+            <dl class="info-list">
+              <dt>영역</dt>
+              <dd id="pixelRegionName"></dd>
+              <dt>그림 색상</dt>
+              <dd class="pixel-color">
+                <span id="pixelColorSwatch" class="swatch"></span>
+                <span id="pixelColorValue"></span>
+              </dd>
+              <dt>소유 학과</dt>
+              <dd id="pixelOwnerName"></dd>
+            </dl>
+            <a id="selectedPixelLink" class="text-link small" href="pixel.html">
+              선택한 위치에서 색칠하기 →
+            </a>
+          </section>
+          <section class="sidebar-section" aria-labelledby="rankingTitle">
+            <div class="section-heading">
+              <h2 id="rankingTitle">캠퍼스 랭킹</h2>
+              <a class="text-link small" href="ranking.html">전체 →</a>
+            </div>
+            <p id="campusLeader" class="campus-leader"></p>
+            <div id="campusRanking" class="rank-list"></div>
+            <div
+              id="campusLegend"
+              class="legend"
+              aria-label="소유 학과 색상"
+            ></div>
+            <p class="data-note">
+              초기 예시 + 브라우저 저장 ·
+              <time data-updated-at></time>
+            </p>
+          </section>
+        </aside>
+      </div>
+      <section
+        id="campusRoomGame"
+        class="room-game-panel"
+        data-room-summary
+        aria-label="실내 호실 게임 현황"
+      ></section>
+    </main>
+    <footer class="site-footer">
+      <span>Splace · 숭실대학교</span>
+      <span>건물 → 층 → 호실 · 픽셀 점령전</span>
+    </footer>
+    <script src="js/campus-geography.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/spaces.js"></script>
+    <script src="js/info-floor-plans.js"></script>
+    <script src="js/hyungnam-floor-plans.js"></script>
+    <script src="js/student-floor-plans.js"></script>
+    <script src="js/culture-floor-plans.js"></script>
+    <script src="js/library-floor-plans.js"></script>
+    <script src="js/mock-pixels.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/campus-state.js"></script>
+    <script src="js/room-state.js"></script>
+    <script src="js/room-summary.js"></script>
+    <script src="js/map.js"></script>
+    <script src="js/campus-editor.js"></script>
+    <script src="js/campus.js"></script>
+  </body>
+</html>

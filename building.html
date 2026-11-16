@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#2563eb" />
+    <title>건물 영역 | Splace</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/stats.css" />
+    <link rel="stylesheet" href="css/map.css" />
+    <link rel="stylesheet" href="css/pages.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+    <link rel="stylesheet" href="css/room-summary.css" />
+    <link rel="stylesheet" href="css/campus-editor.css" />
+    <link rel="stylesheet" href="css/floor.css" />
+  </head>
+  <body class="campus-page">
+    <a class="skip-link" href="#main">본문으로 이동</a>
+    <header class="site-header"></header>
+    <main id="main" class="container">
+      <nav id="breadcrumbs" class="breadcrumbs" aria-label="현재 위치"></nav>
+      <div class="page-heading">
+        <div>
+          <span class="eyebrow">TERRITORY / CAMPUS CANVAS</span>
+          <h1 id="buildingName">건물 영역</h1>
+          <p id="buildingDescription" class="muted"></p>
+        </div>
+        <label class="compact-select">
+          <span>영역</span>
+          <select id="buildingSelect"></select>
+        </label>
+      </div>
+      <section
+        id="buildingFloors"
+        class="building-floor-section"
+        aria-labelledby="buildingFloorsTitle"
+        hidden
+      >
+        <div class="section-heading">
+          <h2 id="buildingFloorsTitle">층별 구조도</h2>
+          <span class="small muted">사진 기반</span>
+        </div>
+        <div id="buildingFloorList" class="building-floor-list"></div>
+      </section>
+      <section
+        id="buildingStats"
+        class="stats-strip"
+        aria-label="선택 영역 요약"
+      ></section>
+      <div class="workspace">
+        <section class="primary-content" aria-labelledby="mapTitle">
+          <div class="section-heading">
+            <h2 id="mapTitle">캠퍼스 공유 지도</h2>
+            <a
+              id="buildingCanvasLink"
+              class="btn btn-primary"
+              href="index.html#buildingSearch"
+            >
+              호실 선택하고 색칠하기
+            </a>
+          </div>
+          <section
+            id="campusEditor"
+            class="campus-editor"
+            aria-label="캠퍼스 색칠 도구"
+          ></section>
+          <div class="map-display-controls" aria-label="지도 표시"></div>
+          <div id="campusMap" class="campus-map"></div>
+          <div class="map-source">
+            <span>공개 지도 윤곽 기준 / 칸 중심으로 점유 집계</span>
+            <a
+              id="buildingNaverMap"
+              class="naver-map-link"
+              href="https://map.naver.com/p/search/숭실대학교"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              네이버 지도
+              <img src="assets/icons/external-link.svg" alt="" />
+            </a>
+          </div>
+        </section>
+        <aside class="ranking-panel">
+          <section class="sidebar-section" aria-labelledby="rankingTitle">
+            <div class="section-heading">
+              <h2 id="rankingTitle">영역 랭킹</h2>
+              <span class="small muted">소유 학과 기준</span>
+            </div>
+            <p id="buildingWinner" class="winner-line"></p>
+            <div id="buildingOccupancy" class="area-occupancy"></div>
+            <div id="buildingRanking" class="rank-list"></div>
+            <div
+              id="buildingLegend"
+              class="legend"
+              aria-label="소유 학과 색상"
+            ></div>
+            <p class="data-note">
+              초기 예시 + 브라우저 저장 ·
+              <time data-updated-at></time>
+            </p>
+          </section>
+          <section class="sidebar-section">
+            <h2>집계 영역</h2>
+            <dl class="info-list">
+              <dt>캔버스</dt>
+              <dd>숭실대학교 전체</dd>
+              <dt>윤곽 시작</dt>
+              <dd id="territoryOrigin"></dd>
+              <dt>윤곽 범위</dt>
+              <dd id="territorySize"></dd>
+              <dt>경계 기준</dt>
+              <dd id="territoryBoundary">공개 지도 건물 윤곽 · 칸 중심</dd>
+            </dl>
+          </section>
+          <section
+            id="pixelInspector"
+            class="sidebar-section"
+            aria-labelledby="pixelInfoTitle"
+            hidden
+          >
+            <div class="section-heading">
+              <h2 id="pixelInfoTitle">선택 픽셀</h2>
+              <span id="pixelCoordinates" class="small muted"></span>
+            </div>
+            <dl class="info-list">
+              <dt>영역</dt>
+              <dd id="pixelRegionName"></dd>
+              <dt>그림 색상</dt>
+              <dd class="pixel-color">
+                <span id="pixelColorSwatch" class="swatch"></span>
+                <span id="pixelColorValue"></span>
+              </dd>
+              <dt>소유 학과</dt>
+              <dd id="pixelOwnerName"></dd>
+            </dl>
+          </section>
+        </aside>
+      </div>
+      <section
+        id="buildingRoomGame"
+        class="room-game-panel"
+        data-room-summary
+        aria-label="건물 호실 게임 현황"
+      ></section>
+    </main>
+    <footer class="site-footer">
+      <span>Splace · 숭실대학교</span>
+      <span>건물 영역은 전체 공유 캔버스의 일부입니다</span>
+    </footer>
+    <script src="js/campus-geography.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/spaces.js"></script>
+    <script src="js/info-floor-plans.js"></script>
+    <script src="js/hyungnam-floor-plans.js"></script>
+    <script src="js/student-floor-plans.js"></script>
+    <script src="js/culture-floor-plans.js"></script>
+    <script src="js/library-floor-plans.js"></script>
+    <script src="js/mock-pixels.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/campus-state.js"></script>
+    <script src="js/room-state.js"></script>
+    <script src="js/room-summary.js"></script>
+    <script src="js/map.js"></script>
+    <script src="js/campus-editor.js"></script>
+    <script src="js/building.js"></script>
+  </body>
+</html>

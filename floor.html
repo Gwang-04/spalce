@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#2563eb" />
+    <title>층별 구조도 | Splace</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/stats.css" />
+    <link rel="stylesheet" href="css/map.css" />
+    <link rel="stylesheet" href="css/pages.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+    <link rel="stylesheet" href="css/floor.css" />
+    <link rel="stylesheet" href="css/room-summary.css" />
+  </head>
+  <body class="floor-page">
+    <a class="skip-link" href="#main">본문으로 이동</a>
+    <header class="site-header"></header>
+    <main id="main" class="container">
+      <nav id="breadcrumbs" class="breadcrumbs" aria-label="현재 위치"></nav>
+      <div class="page-heading floor-heading">
+        <div>
+          <span class="eyebrow">SSU / FLOOR PLAN</span>
+          <h1 id="floorTitle">층별 구조도</h1>
+        </div>
+        <a id="backToBuilding" class="btn" href="building.html?building=info">
+          건물로 돌아가기
+        </a>
+      </div>
+      <section id="floorEmpty" class="empty-state" hidden>
+        <h2>아직 등록되지 않은 구조도예요</h2>
+        <a id="floorEmptyLink" class="btn btn-primary" hidden></a>
+      </section>
+      <div id="floorLevelBar" class="floor-level-bar" hidden>
+        <label class="compact-select floor-level-select">
+          <span>층 선택</span>
+          <select id="floorLevels"></select>
+        </label>
+        <span id="floorViewBadge" class="demo-badge">
+          도면 예시 · 읽기 전용
+        </span>
+      </div>
+      <section
+        id="floorPhoto"
+        class="floor-photo-section"
+        aria-labelledby="floorPhotoTitle"
+        hidden
+      >
+        <div class="section-heading">
+          <h2 id="floorPhotoTitle">원본 사진</h2>
+          <a
+            id="floorPhotoOriginal"
+            class="floor-reference"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            원본 크기로 보기
+            <img src="assets/icons/external-link.svg" alt="" />
+          </a>
+        </div>
+        <figure id="floorPhotoFrame" class="floor-photo-frame">
+          <img id="floorPhotoImage" alt="" />
+        </figure>
+        <p id="floorPhotoError" class="notice" role="status" hidden>
+          사진을 불러오지 못했습니다.
+        </p>
+      </section>
+      <div id="floorWorkspace" hidden>
+        <div class="floor-workspace">
+          <section class="floor-primary" aria-label="층 평면도">
+            <div class="floor-toolbar">
+              <div class="segmented" aria-label="구조도 표시">
+                <button type="button" data-floor-mode="art" aria-pressed="true">
+                  예시 작품
+                </button>
+                <button
+                  type="button"
+                  data-floor-mode="ownership"
+                  aria-pressed="false"
+                >
+                  예시 점유
+                </button>
+                <button
+                  type="button"
+                  data-floor-mode="plan"
+                  aria-pressed="false"
+                >
+                  도면
+                </button>
+              </div>
+              <div class="floor-zoom-tools" aria-label="구조도 크기">
+                <button
+                  id="floorZoomOut"
+                  class="map-tool"
+                  type="button"
+                  aria-label="구조도 축소"
+                  title="축소"
+                >
+                  <img src="assets/icons/zoom-out.svg" alt="" />
+                </button>
+                <output id="floorZoomValue">100%</output>
+                <button
+                  id="floorZoomIn"
+                  class="map-tool"
+                  type="button"
+                  aria-label="구조도 확대"
+                  title="확대"
+                >
+                  <img src="assets/icons/zoom-in.svg" alt="" />
+                </button>
+                <button
+                  id="floorReset"
+                  class="map-tool"
+                  type="button"
+                  aria-label="구조도 전체 보기"
+                  title="전체 보기"
+                >
+                  <img src="assets/icons/scan.svg" alt="" />
+                </button>
+              </div>
+            </div>
+            <div id="floorPlan" class="floor-plan">
+              <div
+                id="floorViewport"
+                class="floor-viewport"
+                tabindex="0"
+                aria-label="확대 가능한 층별 구조도"
+              >
+                <div id="floorScene" class="floor-scene">
+                  <svg
+                    id="floorBase"
+                    class="floor-svg"
+                    viewBox="0 0 1000 900"
+                    aria-hidden="true"
+                  ></svg>
+                  <div id="floorPixelMount" class="floor-pixel-mount">
+                    <canvas
+                      id="floorPixels"
+                      role="img"
+                      aria-label="호실 윤곽 안의 읽기 전용 모의 픽셀 작품"
+                    ></canvas>
+                  </div>
+                  <svg
+                    id="floorHitLayer"
+                    class="floor-svg floor-hit-layer"
+                    viewBox="0 0 1000 900"
+                    aria-label="호실 선택"
+                  ></svg>
+                  <div
+                    id="floorLabels"
+                    class="floor-labels"
+                    aria-hidden="true"
+                  ></div>
+                  <div class="floor-stamp" aria-hidden="true">
+                    <strong id="floorStampLevel">1F</strong>
+                    <span id="floorStampBuilding"></span>
+                    <small id="floorStampEnglish"></small>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="floor-display-options">
+              <label class="check-label">
+                <input id="floorShowLabels" type="checkbox" checked />
+                호실 번호
+              </label>
+              <label class="grid-control">
+                격자
+                <select id="floorGridMode" aria-label="구조도 격자 표시">
+                  <option value="auto">자동</option>
+                  <option value="on">항상</option>
+                  <option value="off">끔</option>
+                </select>
+              </label>
+              <a
+                id="floorReference"
+                class="floor-reference"
+                href="assets/floors/info-1-reference.jpg"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                원본 사진
+                <img src="assets/icons/external-link.svg" alt="" />
+              </a>
+            </div>
+            <div class="floor-plan-key">
+              <span>
+                <i class="floor-key-room"></i>
+                호실
+              </span>
+              <span>
+                <i class="floor-key-common"></i>
+                복도·공용 공간
+              </span>
+              <span id="floorOpenSpaceLegend" hidden>
+                <i class="floor-key-open"></i>
+                점선 · 열린 자료실 구역
+              </span>
+              <span id="floorPendingLegend">
+                <i class="floor-key-pending"></i>
+                번호 확인 필요
+              </span>
+              <span>
+                <i class="floor-key-exit"></i>
+                사진의 출구 방향
+              </span>
+            </div>
+            <p class="floor-source-note">사진 기반 약도 · 정밀 도면 아님</p>
+          </section>
+          <aside class="floor-inspector">
+            <section class="floor-inspector-section" aria-label="호실 게임">
+              <div id="floorRoomGame" data-room-summary></div>
+              <a id="enterRoomCanvas" class="btn btn-primary full-width" hidden>
+                픽셀 캔버스 입장
+              </a>
+              <p id="roomSelectionHint" class="small muted">
+                도면이나 목록에서 호실을 선택하면 색칠할 수 있어요.
+              </p>
+            </section>
+            <section
+              class="floor-inspector-section"
+              aria-labelledby="floorSelectionTitle"
+            >
+              <div class="section-heading">
+                <h2 id="floorSelectionTitle">1층 전체</h2>
+                <button
+                  id="clearRoomSelection"
+                  class="text-button"
+                  type="button"
+                  hidden
+                >
+                  선택 해제
+                </button>
+              </div>
+              <details class="floor-review">
+                <summary>도면 예시 통계 보기</summary>
+                <p id="floorSelectionLeader" class="winner-line"></p>
+                <div id="floorSelectionOccupancy" class="area-occupancy"></div>
+                <dl class="info-list">
+                  <dt>표시된 픽셀</dt>
+                  <dd id="floorClaimed"></dd>
+                  <dt>점유 비율</dt>
+                  <dd id="floorClaimedPercent"></dd>
+                  <dt>선택 호실</dt>
+                  <dd id="floorRoomNumber">전체</dd>
+                </dl>
+                <p class="small muted">
+                  도면의 예시 작품 집계 · 호실 게임과 별도
+                </p>
+              </details>
+            </section>
+            <section
+              class="floor-inspector-section"
+              aria-labelledby="roomListTitle"
+            >
+              <div class="section-heading">
+                <h2 id="roomListTitle">호실</h2>
+                <span id="floorRoomCount" class="small muted"></span>
+              </div>
+              <p class="small muted">이 브라우저에 저장된 호실 게임 기준</p>
+              <div id="floorRoomList" class="floor-room-list"></div>
+            </section>
+            <section
+              class="floor-inspector-section"
+              aria-labelledby="floorRankingTitle"
+            >
+              <details class="floor-review">
+                <summary id="floorRankingTitle">도면 예시 순위 보기</summary>
+                <div class="section-heading">
+                  <span class="small muted">모의 데이터</span>
+                </div>
+                <div id="floorRanking" class="rank-list"></div>
+                <div
+                  id="floorLegend"
+                  class="legend"
+                  aria-label="학과 색상"
+                ></div>
+              </details>
+            </section>
+            <details class="floor-review">
+              <summary>도면 확인사항</summary>
+              <p id="floorReviewNotes"></p>
+            </details>
+          </aside>
+        </div>
+      </div>
+    </main>
+    <footer class="site-footer">
+      <span>Splace · 숭실대학교</span>
+      <span>층별 구조도</span>
+    </footer>
+    <script src="js/campus-geography.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/spaces.js"></script>
+    <script src="js/info-floor-plans.js"></script>
+    <script src="js/hyungnam-floor-plans.js"></script>
+    <script src="js/student-floor-plans.js"></script>
+    <script src="js/culture-floor-plans.js"></script>
+    <script src="js/library-floor-plans.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/room-state.js"></script>
+    <script src="js/room-summary.js"></script>
+    <script src="js/floor-preview.js"></script>
+    <script src="js/floor.js"></script>
+  </body>
+</html>

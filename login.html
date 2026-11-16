@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#2563eb" />
+    <title>로그인 | Splace</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/stats.css" />
+    <link rel="stylesheet" href="css/map.css" />
+    <link rel="stylesheet" href="css/pages.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+  </head>
+  <body class="login-page">
+    <a class="skip-link" href="#main">본문으로 이동</a>
+    <header class="site-header" data-campus-label="캠퍼스"></header>
+    <main id="main" class="container login-layout">
+      <section class="login-intro" aria-labelledby="loginTitle">
+        <span class="eyebrow">SOONGSIL PIXEL TERRITORY</span>
+        <h1 id="loginTitle">Splace</h1>
+        <p>
+          한 캠퍼스에 모이는
+          <br />
+          우리의 픽셀.
+        </p>
+        <div class="pixel-art" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+        <div class="login-campus-name">정보과학관 · 형남공학관 · 학생회관</div>
+      </section>
+      <section class="login-form-section" aria-labelledby="formTitle">
+        <div class="section-heading">
+          <h2 id="formTitle">캠퍼스 입장</h2>
+          <span class="demo-badge">가상 로그인</span>
+        </div>
+        <form id="loginForm" novalidate>
+          <div class="form-group">
+            <label for="studentId">학번</label>
+            <input
+              id="studentId"
+              name="studentId"
+              type="text"
+              inputmode="numeric"
+              autocomplete="username"
+              maxlength="8"
+              placeholder="20261234"
+              aria-describedby="studentIdError"
+              required
+            />
+            <span
+              class="field-error"
+              id="studentIdError"
+              aria-live="polite"
+            ></span>
+          </div>
+          <div class="form-group">
+            <label for="department">소속 학과</label>
+            <select
+              id="department"
+              name="department"
+              aria-describedby="departmentError"
+              required
+            >
+              <option value="">학과 선택</option>
+            </select>
+            <span
+              class="field-error"
+              id="departmentError"
+              aria-live="polite"
+            ></span>
+          </div>
+          <div class="department-preview" id="departmentPreview" hidden></div>
+          <button
+            id="loginButton"
+            class="btn btn-primary full-width"
+            type="submit"
+          >
+            캠퍼스 입장
+          </button>
+        </form>
+        <div id="continueSession" class="continue-session" hidden>
+          <a id="continueLink" class="text-link" href="index.html">
+            현재 학과로 계속하기 →
+          </a>
+        </div>
+        <p class="login-note">
+          수업 프로젝트용 가상 로그인입니다. 실제 학교 계정 인증은 제공하지
+          않습니다.
+        </p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <span>Splace · 숭실대학교</span>
+      <span>학교 공식 지도 / 픽셀·영역 경계 모의 데이터</span>
+    </footer>
+    <script src="js/campus-geography.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/login.js"></script>
+  </body>
+</html>

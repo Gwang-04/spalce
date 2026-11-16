@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#2563eb" />
+    <title>호실 픽셀 캔버스 | Splace</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/stats.css" />
+    <link rel="stylesheet" href="css/pages.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+    <link rel="stylesheet" href="css/room.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">본문으로 이동</a>
+    <header class="site-header"></header>
+
+    <main id="main" class="container">
+      <nav class="breadcrumbs" aria-label="현재 위치">
+        <a href="index.html">캠퍼스</a
+        ><span id="roomBreadcrumb">호실 캔버스</span>
+      </nav>
+      <div class="page-heading room-heading">
+        <div>
+          <span class="eyebrow">SSU / ROOM CANVAS</span>
+          <h1 id="roomTitle">호실 픽셀 캔버스</h1>
+          <p class="muted">한 칸의 색으로, 우리 학과의 공간을 넓혀보세요.</p>
+        </div>
+        <a id="backToFloor" class="btn" href="index.html">캠퍼스로 돌아가기</a>
+      </div>
+      <section id="roomError" class="empty-state" hidden>
+        <h2>입장할 수 없는 호실입니다</h2>
+        <p>
+          건물·층·호실 주소를 확인하거나 구조도에서 등록된 호실을 선택해 주세요.
+        </p>
+        <a href="index.html" class="btn btn-primary">캠퍼스 지도</a>
+      </section>
+      <div id="roomWorkspace" hidden>
+        <p id="roomConnection" class="notice" role="status">
+          서버 미연결 · 이 브라우저에만 저장되는 로컬 데모입니다. 다른 사용자와
+          실시간 공유되지 않습니다.
+        </p>
+        <div class="room-layout">
+          <section class="room-board" aria-label="픽셀 편집">
+            <div class="room-toolbar">
+              <span id="roomSize" class="small muted"></span>
+              <div class="room-tools">
+                <button id="roomZoomOut" class="btn" aria-label="캔버스 축소">
+                  −</button
+                ><output id="roomZoom">100%</output
+                ><button id="roomZoomIn" class="btn" aria-label="캔버스 확대">
+                  +</button
+                ><button id="roomReset" class="btn">초기 위치</button>
+              </div>
+            </div>
+            <div
+              id="roomViewport"
+              tabindex="0"
+              aria-label="픽셀 캔버스. 방향키로 좌표 선택, Enter로 색칠"
+            >
+              <canvas id="roomCanvas" aria-label="호실 픽셀 격자"
+                >방향키로 좌표를 선택하고 Enter로 색칠할 수 있습니다.</canvas
+              >
+            </div>
+            <p class="room-help">
+              클릭하여 한 칸 색칠 · 휠로 확대 · 드래그로 이동<br />키보드:
+              방향키로 선택, Enter로 색칠 · 터치: 탭으로 색칠, 한 손가락으로
+              이동
+            </p>
+          </section>
+          <aside class="room-sidebar">
+            <section class="room-card">
+              <h2>색상 선택</h2>
+              <div
+                id="roomPalette"
+                class="room-palette"
+                role="group"
+                aria-label="16색 팔레트"
+              ></div>
+              <dl class="info-list">
+                <dt>선택 색상</dt>
+                <dd>
+                  <i id="roomColorSwatch" class="room-color"></i
+                  ><span id="roomColor"></span>
+                </dd>
+                <dt>픽셀 좌표</dt>
+                <dd id="roomCoordinates">—</dd>
+                <dt>내 학과</dt>
+                <dd id="roomDepartment"></dd>
+              </dl>
+              <div class="room-cooldown">
+                <strong id="roomCooldown">색칠할 준비 완료</strong
+                ><progress
+                  id="roomProgress"
+                  max="1"
+                  value="1"
+                  aria-label="픽셀 입력 대기 진행률"
+                ></progress>
+              </div>
+              <p id="roomFeedback" class="small muted" role="status">
+                색상을 선택하고 빈 캔버스에 첫 픽셀을 찍어보세요.
+              </p>
+            </section>
+            <section class="room-card">
+              <h2>호실 점유 현황</h2>
+              <p id="roomStatsSource" class="small muted">
+                현재 호실의 로컬 데모 데이터 기준
+              </p>
+              <div id="roomStats"></div>
+              <p id="roomSummary" class="room-summary"></p>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </main>
+    <footer class="site-footer">
+      <span>Splace · 숭실대학교</span
+      ><span>호실별 픽셀 캔버스 · 로컬 데모</span>
+    </footer>
+    <script src="js/campus-geography.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/spaces.js"></script>
+    <script src="js/info-floor-plans.js"></script>
+    <script src="js/hyungnam-floor-plans.js"></script>
+    <script src="js/student-floor-plans.js"></script>
+    <script src="js/culture-floor-plans.js"></script>
+    <script src="js/library-floor-plans.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/room-state.js"></script>
+    <script src="js/room.js"></script>
+  </body>
+</html>

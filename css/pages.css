@@ -1,0 +1,269 @@
+/* 캠퍼스 지도에서 건물을 찾고, 구조도에서 색칠할 호실을 선택합니다. */
+.editor-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px;
+  margin: 20px 0;
+  border: 1px solid #c9dafb;
+  border-radius: 12px;
+  background: #eff5ff;
+}
+.editor-entry h2 {
+  margin: 0 0 8px;
+}
+.editor-entry p {
+  margin: 0;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.editor-entry .btn {
+  flex-shrink: 0;
+}
+@media (max-width: 650px) {
+  .editor-entry {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 16px;
+  }
+}
+.territory-list-heading {
+  margin-top: 28px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.toolbar input,
+.toolbar select {
+  font-size: 12px;
+}
+.search-field {
+  flex: 1;
+  min-width: 170px;
+}
+.search-field input {
+  width: 100%;
+}
+.map-building-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.map-summary-card {
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border: 1px solid #dfe5e9;
+  border-top: 3px solid var(--winner-color);
+  border-radius: 6px;
+}
+.map-summary-card:hover {
+  border-color: var(--winner-color);
+}
+.building-card-link {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px;
+  flex: 1;
+  min-width: 0;
+}
+.building-card-link:hover {
+  background: #fafcfe;
+}
+.building-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 15px;
+  padding: 7px 0;
+  border-top: 1px solid #edf0f2;
+}
+.map-focus-button {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+}
+.map-focus-button:hover {
+  background: #edf4f8;
+}
+.map-focus-button img {
+  width: 18px;
+  height: 18px;
+  opacity: 0.7;
+}
+.building-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.building-card-heading strong {
+  font-size: 14px;
+}
+.building-code {
+  color: var(--winner-color);
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+}
+.building-leader {
+  font-size: 11px;
+  line-height: 1.6;
+  color: #4f5d68;
+  overflow-wrap: anywhere;
+}
+.empty-state {
+  text-align: center;
+  padding: 35px 20px;
+  background: white;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.territory-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.territory-table th,
+.territory-table td {
+  padding: 18px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  line-height: 1.7;
+}
+.territory-table thead th {
+  background: #eef2f4;
+  color: #65717c;
+  font-weight: 400;
+  font-size: 11px;
+}
+.territory-table td:last-child {
+  min-width: 100px;
+}
+.ranking-workspace {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+
+/* 가상 로그인 */
+.login-layout {
+  max-width: 1000px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  align-items: center;
+  gap: 90px;
+  padding-top: 65px;
+  padding-bottom: 65px;
+}
+.login-intro h1 {
+  margin: 15px 0;
+  font-family: Arial, sans-serif;
+  font-size: 56px;
+}
+.login-intro > p {
+  font-size: 22px;
+  line-height: 1.7;
+}
+.login-campus-name {
+  margin-top: 25px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.pixel-art {
+  display: grid;
+  grid-template-columns: repeat(6, 22px);
+  grid-template-rows: repeat(4, 22px);
+  gap: 5px;
+  width: max-content;
+  margin-top: 26px;
+  transform: rotate(-4deg);
+}
+.pixel-art span {
+  background: #e6e9ed;
+  border-radius: 2px;
+}
+.pixel-art span:nth-child(3n) {
+  background: #2563eb;
+}
+.pixel-art span:nth-child(4n) {
+  background: #16856b;
+}
+.pixel-art span:nth-child(5n) {
+  background: #dc5a68;
+}
+.pixel-art span:nth-child(7n) {
+  background: #9866b8;
+}
+.login-form-section {
+  min-width: 0;
+}
+.login-form-section .section-heading {
+  margin-bottom: 26px;
+}
+.login-form-section h2 {
+  font-size: 23px;
+}
+.form-group {
+  margin-bottom: 18px;
+}
+.form-group label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.form-group input,
+.form-group select {
+  width: 100%;
+  min-height: 48px;
+}
+.field-error {
+  display: block;
+  min-height: 16px;
+  margin-top: 6px;
+  color: #c13e50;
+  font-size: 11px;
+}
+.department-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 18px;
+  font-size: 12px;
+  color: #5d6874;
+}
+.department-preview::before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  background: var(--department-color);
+  border-radius: 2px;
+}
+.login-form-section .btn {
+  min-height: 48px;
+}
+.login-note {
+  font-size: 11px;
+  color: #7d8790;
+  margin-top: 20px;
+}
+.continue-session {
+  padding-top: 18px;
+  text-align: center;
+  font-size: 12px;
+}

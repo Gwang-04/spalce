@@ -1,0 +1,74 @@
+.room-game-panel {
+  margin: 24px 0;
+  padding: 24px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+[data-room-summary] {
+  min-width: 0;
+}
+.room-game-amount {
+  font-size: 12px;
+  color: var(--muted);
+}
+.room-game-amount strong {
+  font-size: 20px;
+  color: var(--ink);
+}
+.room-game-details {
+  margin: 14px 0;
+}
+.room-game-details > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.room-game-details .rank-list {
+  margin-top: 8px;
+  max-width: 620px;
+}
+.room-game-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.room-game-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.room-game-group:hover {
+  background: #eff5ff;
+  border-color: var(--blue);
+}
+.room-game-group strong {
+  font-size: 13px;
+}
+.room-game-note {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin-bottom: 16px;
+}
+.room-saved-preview {
+  width: 160px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 16px auto;
+  border: 1px solid var(--line);
+  image-rendering: pixelated;
+}
+.floor-inspector [data-room-summary] h2 {
+  font-size: 16px;
+}
+@media (max-width: 540px) {
+  .room-game-panel {
+    padding: 16px;
+  }
+}

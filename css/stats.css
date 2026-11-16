@@ -1,0 +1,172 @@
+/* 점유율은 그림 색상과 별개로 소유 학과 색상을 사용합니다. */
+.stats-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 24px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 18px 0;
+  background: white;
+}
+.stats-strip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 22px;
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+.stats-strip > div:last-child {
+  border: 0;
+}
+.stats-strip span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.stats-strip strong {
+  font-size: 23px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.occupancy-bar {
+  display: flex;
+  height: 8px;
+  width: 100%;
+  background: #e1e5e9;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.occupancy-bar span {
+  height: 100%;
+  flex-shrink: 0;
+}
+.area-occupancy {
+  margin-bottom: 16px;
+}
+.area-occupancy .occupancy-bar {
+  height: 10px;
+}
+.rank-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 59px;
+  gap: 8px;
+  padding: 14px 7px;
+  border-bottom: 1px solid #ebedf0;
+}
+.rank-row.is-mine {
+  background: #f0f5fe;
+  border-radius: 4px;
+}
+.rank-number {
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: #9299a2;
+  padding-top: 2px;
+}
+.rank-content {
+  min-width: 0;
+}
+.rank-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.mine-label {
+  color: #245ac5;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.rank-track {
+  height: 4px;
+  margin-top: 10px;
+  background: #e7ebef;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.rank-track span {
+  display: block;
+  height: 100%;
+}
+.rank-values {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: right;
+}
+.rank-values strong {
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+}
+.rank-values span {
+  color: var(--muted);
+  font-size: 10px;
+}
+.unclaimed-row {
+  padding: 16px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+.data-note {
+  margin-top: 18px;
+  color: #828b95;
+  font-size: 10px;
+}
+.winner-line,
+.campus-leader {
+  font-size: 11px;
+  margin: 0 0 16px;
+  color: #667581;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 20px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.unclaimed-swatch {
+  background: #dbe0e5;
+}
+.pixel-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 18px;
+}
+.pixel-summary > span {
+  font-size: 10px;
+  color: var(--muted);
+}
+.occupancy-pixels {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  aspect-ratio: 4 / 1;
+}
+.occupancy-pixels > span {
+  min-width: 0;
+  min-height: 0;
+}
+
