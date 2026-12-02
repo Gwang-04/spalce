@@ -2,7 +2,7 @@
 var SPLACE_ROOM_CONFIG = Object.freeze({
   columns: 40,
   rows: 40,
-  cooldownMs: 5000,
+  cooldownMs: 100,
   version: "room-v1",
 });
 
