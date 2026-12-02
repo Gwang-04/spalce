@@ -1,7 +1,7 @@
 // 캠퍼스 전체는 하나의 304×238 캔버스입니다. 실내 호실 저장소와 구분합니다.
 var SPLACE_CAMPUS_CONFIG = {
   storageKey: "splaceCampus:" + SPLACE_DATA.canvas.coordinateVersion,
-  cooldownMs: 5000,
+  cooldownMs: 100,
 };
 var SPLACE_CAMPUS_SEED = getPixelSnapshot();
 var SPLACE_CAMPUS_SNAPSHOT = null;
