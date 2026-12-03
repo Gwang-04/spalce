@@ -1,5 +1,5 @@
-document.addEventListener("DOMContentLoaded", function () {
-  if (!requireLogin()) return;
+document.addEventListener("DOMContentLoaded", async function () {
+  if (!(await requireLogin())) return;
   var user = getLoginUser();
   var scope = document.getElementById("rankingScope");
   var sort = document.getElementById("rankingSort");
@@ -74,10 +74,10 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
   function renderScope() {
-    var roomPanel = document.getElementById("rankingRoomGame");
-    roomPanel.hidden = scope.value === "common";
-    if (!roomPanel.hidden)
-      renderRoomGameSummary("rankingRoomGame", scope.value || null);
+    var floorPanel = document.getElementById("rankingFloorGame");
+    floorPanel.hidden = scope.value === "common";
+    if (!floorPanel.hidden)
+      renderFloorGameSummary("rankingFloorGame", scope.value || null);
     var stats = getCanvasStats(scope.value || null);
     var name = scope.options[scope.selectedIndex].textContent;
     document.getElementById("rankingTitle").textContent = name + " 순위";

@@ -7,7 +7,7 @@ document.addEventListener("splace:map-ready", function (event) {
   if (!user) return;
   root.innerHTML = `
     <div class="campus-editor-heading">
-      <div><h2>캠퍼스에 색칠하기</h2><p>색상을 고르고 지도 한 칸을 클릭하세요.</p></div>
+      <div><h2>캠퍼스에 색칠하기</h2><p>색을 고르고 칠할 위치를 누르세요.</p></div>
       <div class="segmented" aria-label="지도 조작 모드">
         <button id="campusBrowseMode" type="button" aria-pressed="true">건물 둘러보기</button>
         <button id="campusPaintMode" type="button" aria-pressed="false">지도에 색칠</button>
@@ -23,24 +23,7 @@ document.addEventListener("splace:map-ready", function (event) {
     <p id="campusPaintFeedback" role="status">색상을 선택하면 색칠 모드가 켜집니다. 건물에 들어가려면 둘러보기를 선택하세요.</p>
     <p class="campus-editor-help">클릭·탭으로 한 칸 색칠 · 드래그로 이동 · 휠/버튼으로 확대 · 방향키로 선택, Enter로 색칠<br>초기 예시 작품 포함 · 이 브라우저에 저장 · 다른 기기와 실시간 공유 미연결</p>
   `;
-  var colors = [
-    "#FFFFFF",
-    "#CBD5E1",
-    "#64748B",
-    "#111827",
-    "#EF4444",
-    "#F97316",
-    "#FACC15",
-    "#84CC16",
-    "#22C55E",
-    "#14B8A6",
-    "#06B6D4",
-    "#2563EB",
-    "#6366F1",
-    "#A855F7",
-    "#EC4899",
-    "#92400E",
-  ];
+  var colors = SPLACE_PAINT_COLORS;
   var color = colors[11];
   var externalEditor = false;
   var palette = document.getElementById("campusPalette");
@@ -64,7 +47,7 @@ document.addEventListener("splace:map-ready", function (event) {
       .setAttribute("aria-pressed", String(active));
     root.classList.toggle("is-active", active);
     feedback.textContent = active
-      ? "지도 위 원하는 칸을 클릭하세요. 작게 보이면 확대해서 찍을 수 있어요."
+      ? "칸이 작으면 처음 누른 위치로 확대돼요. 확대 후 칠할 칸을 누르세요."
       : "건물 이름을 눌러 둘러볼 수 있어요. 색상을 고르면 다시 색칠 모드가 켜집니다.";
     var status = document.getElementById("editorStatus");
     if (status)

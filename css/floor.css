@@ -96,6 +96,16 @@
 .floor-viewport.is-zoomed {
   cursor: grab;
 }
+.floor-viewport.is-floor-painting {
+  cursor: crosshair;
+}
+.is-floor-painting #floorGridPattern path {
+  stroke-opacity: 0.5;
+  stroke-width: 0.9;
+}
+.is-floor-painting .floor-room-control {
+  pointer-events: none;
+}
 .floor-viewport.is-dragging {
   cursor: grabbing;
   user-select: none;
@@ -122,6 +132,20 @@
   height: 100%;
   display: block;
   image-rendering: pixelated;
+}
+.floor-cell-cursor {
+  fill: none;
+  stroke: #1e40af;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+#floorPaintCooldown {
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+#floorPaintPanel .campus-editor-help {
+  margin-top: 6px;
 }
 .floor-shell {
   fill: #e9efef;

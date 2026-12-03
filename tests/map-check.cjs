@@ -40,14 +40,14 @@ const { chromium } = require(
     });
     assert.deepEqual(
       stats.map((item) => item.capacity),
-      [262, 428, 598, 183, 217],
+      [4195, 6871, 9547, 2978, 3481],
     );
     assert.ok(
       stats.every((item) => item.capacity < item.bbox[2] * item.bbox[3]),
     );
     assert.equal(
       await page.evaluate(() => getCanvasStats("common").capacity),
-      70664,
+      1130560,
     );
     assert.equal(await page.locator(".territory-shapes polygon").count(), 5);
     assert.equal(
@@ -83,7 +83,7 @@ const { chromium } = require(
             Math.cos((((bounds.north + bounds.south) / 2) * Math.PI) / 180)) /
           (bounds.north - bounds.south),
         versionMatches:
-          SPLACE_DATA.canvas.coordinateVersion ===
+          SPLACE_CAMPUS_V2.coordinateVersion ===
           SPLACE_GEOGRAPHY.metadata.coordinateVersion,
       };
     });
@@ -171,10 +171,10 @@ const { chromium } = require(
     assert.ok(Math.abs(anchorBefore[1] - anchorAfter[1]) < 0.003);
     await page.locator("#mapViewport").focus();
     for (let i = 0; i < 14; i++) await page.keyboard.press("+");
-    assert.equal(await page.locator("#mapZoomLevel").textContent(), "800%");
+    assert.equal(await page.locator("#mapZoomLevel").textContent(), "3200%");
     assert.equal(await page.locator("#mapZoomIn").isDisabled(), true);
     assert.equal(await page.locator("#mapGrid").isVisible(), true);
-    for (let i = 0; i < 16; i++) await page.keyboard.press("-");
+    for (let i = 0; i < 18; i++) await page.keyboard.press("-");
     assert.equal(await page.locator("#mapZoomLevel").textContent(), "100%");
     assert.equal(await page.locator("#mapZoomOut").isDisabled(), true);
     assert.equal(await page.locator("#mapGrid").isVisible(), false);
@@ -227,7 +227,7 @@ const { chromium } = require(
     );
     assert.match(
       await page.locator("#selectedPixelLink").getAttribute("href"),
-      /map=flat-campus-v2/,
+      /map=flat-campus-v3/,
     );
     const original = await page.evaluate(() => getPixelSnapshot());
     await page.click("#mapReset");
@@ -330,7 +330,7 @@ const { chromium } = require(
     await page.goto(pixelUrl + "?building=info&x=240&y=173&map=flat-campus-v2");
     assert.deepEqual(
       await page.evaluate(() => SPLACE_MAP_CONTEXT.selectedPixel),
-      { x: 240, y: 173 },
+      { x: 962, y: 694 },
     );
     assert.equal(
       await page.evaluate(() => SPLACE_MAP_CONTEXT.activateEditor()),

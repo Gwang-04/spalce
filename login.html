@@ -55,7 +55,7 @@
       <section class="login-form-section" aria-labelledby="formTitle">
         <div class="section-heading">
           <h2 id="formTitle">캠퍼스 입장</h2>
-          <span class="demo-badge">가상 로그인</span>
+          <span class="demo-badge" id="loginModeBadge">로컬 데모</span>
         </div>
         <form id="loginForm" novalidate>
           <div class="form-group">
@@ -77,7 +77,23 @@
               aria-live="polite"
             ></span>
           </div>
-          <div class="form-group">
+          <div class="form-group" hidden>
+            <label for="password">비밀번호</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              minlength="8"
+              aria-describedby="passwordError"
+            />
+            <span
+              class="field-error"
+              id="passwordError"
+              aria-live="polite"
+            ></span>
+          </div>
+          <div class="form-group" id="departmentGroup">
             <label for="department">소속 학과</label>
             <select
               id="department"
@@ -101,16 +117,21 @@
           >
             캠퍼스 입장
           </button>
+          <button
+            id="accountModeButton"
+            class="btn full-width"
+            type="button"
+            hidden
+          >
+            처음 이용하시나요? 계정 만들기
+          </button>
         </form>
         <div id="continueSession" class="continue-session" hidden>
           <a id="continueLink" class="text-link" href="index.html">
             현재 학과로 계속하기 →
           </a>
         </div>
-        <p class="login-note">
-          수업 프로젝트용 가상 로그인입니다. 실제 학교 계정 인증은 제공하지
-          않습니다.
-        </p>
+        <p class="login-note">학번은 8자리 숫자로 입력해 주세요.</p>
       </section>
     </main>
     <footer class="site-footer">
@@ -120,6 +141,8 @@
     <script src="js/campus-geography.js"></script>
     <script src="js/data.js"></script>
     <script src="js/common.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script src="js/firebase.js"></script>
     <script src="js/login.js"></script>
   </body>
 </html>

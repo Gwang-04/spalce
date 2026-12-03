@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="css/map.css" />
     <link rel="stylesheet" href="css/pages.css" />
     <link rel="stylesheet" href="css/responsive.css" />
-    <link rel="stylesheet" href="css/room-summary.css" />
+    <link rel="stylesheet" href="css/floor-summary.css" />
     <link rel="stylesheet" href="css/campus-editor.css" />
   </head>
   <body class="campus-page">
@@ -24,7 +24,6 @@
           <h1>캠퍼스 픽셀 지도</h1>
         </div>
         <div class="heading-actions">
-          <span class="demo-badge">캠퍼스·호실 색칠 · 브라우저 저장</span>
           <a id="openCanvas" class="btn btn-primary" href="pixel.html">
             전체 지도에서 색칠하기
           </a>
@@ -39,7 +38,7 @@
         <section class="primary-content" aria-labelledby="mapTitle">
           <div class="section-heading">
             <h2 id="mapTitle">숭실대학교 서울캠퍼스</h2>
-            <span class="small muted">304 × 238 픽셀</span>
+            <span class="small muted"><span data-campus-size></span> 픽셀</span>
           </div>
           <section
             id="campusEditor"
@@ -182,10 +181,10 @@
         </aside>
       </div>
       <section
-        id="campusRoomGame"
+        id="campusFloorGame"
         class="room-game-panel"
-        data-room-summary
-        aria-label="실내 호실 게임 현황"
+        data-floor-summary
+        aria-label="실내 층 점유 현황"
       ></section>
     </main>
     <footer class="site-footer">
@@ -202,9 +201,12 @@
     <script src="js/library-floor-plans.js"></script>
     <script src="js/mock-pixels.js"></script>
     <script src="js/common.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script src="js/firebase.js"></script>
     <script src="js/campus-state.js"></script>
     <script src="js/room-state.js"></script>
-    <script src="js/room-summary.js"></script>
+    <script src="js/floor-state.js"></script>
+    <script src="js/floor-summary.js"></script>
     <script src="js/map.js"></script>
     <script src="js/campus-editor.js"></script>
     <script src="js/campus.js"></script>

@@ -1,11 +1,18 @@
 // 건물 번호는 학교 공식 자료, 윤곽은 공개 OSM 자료입니다.
+var SPLACE_CAMPUS_V2 = {
+  columns: 304,
+  rows: 238,
+  coordinateVersion: "flat-campus-v2",
+};
+var SPLACE_CAMPUS_SUBDIVISION = 4;
+
 var SPLACE_DATA = {
   updatedAt: "2026-10-10T09:00:00+09:00",
   canvas: {
     id: "soongsil-campus",
-    columns: 304,
-    rows: 238,
-    coordinateVersion: SPLACE_GEOGRAPHY.metadata.coordinateVersion,
+    columns: SPLACE_CAMPUS_V2.columns * SPLACE_CAMPUS_SUBDIVISION,
+    rows: SPLACE_CAMPUS_V2.rows * SPLACE_CAMPUS_SUBDIVISION,
+    coordinateVersion: "flat-campus-v3",
   },
   campusMap: {
     image: "assets/soongsil-campus-flat.png",
@@ -230,32 +237,47 @@ function getPixelSnapshot() {
   }
   return copy;
 }
-function validatePixelSnapshot(pixels) {
-  if (
-    !Array.isArray(pixels) ||
-    pixels.length > SPLACE_DATA.canvas.columns * SPLACE_DATA.canvas.rows
-  )
+function validatePixelSnapshot(pixels, canvas) {
+  canvas = canvas || SPLACE_DATA.canvas;
+  if (!Array.isArray(pixels) || pixels.length > canvas.columns * canvas.rows)
     return false;
-  var seen = {};
+  var seen = new Set();
   for (var i = 0; i < pixels.length; i++) {
     var pixel = pixels[i];
     if (!pixel || !Number.isInteger(pixel.x) || !Number.isInteger(pixel.y))
       return false;
     if (
       pixel.x < 0 ||
-      pixel.x >= SPLACE_DATA.canvas.columns ||
+      pixel.x >= canvas.columns ||
       pixel.y < 0 ||
-      pixel.y >= SPLACE_DATA.canvas.rows
+      pixel.y >= canvas.rows
     )
       return false;
     if (typeof pixel.color !== "string" || !/^#[0-9a-f]{6}$/i.test(pixel.color))
       return false;
     if (!getDepartmentById(pixel.departmentId)) return false;
-    var key = pixel.x + ":" + pixel.y;
-    if (seen[key]) return false;
-    seen[key] = true;
+    var key = pixel.y * canvas.columns + pixel.x;
+    if (seen.has(key)) return false;
+    seen.add(key);
   }
   return true;
+}
+function expandCampusPixels(pixels) {
+  var size = SPLACE_CAMPUS_SUBDIVISION;
+  var expanded = [];
+  pixels.forEach(function (pixel) {
+    for (var dy = 0; dy < size; dy++) {
+      for (var dx = 0; dx < size; dx++) {
+        expanded.push({
+          x: pixel.x * size + dx,
+          y: pixel.y * size + dy,
+          color: pixel.color,
+          departmentId: pixel.departmentId,
+        });
+      }
+    }
+  });
+  return expanded;
 }
 function replacePixelSnapshot(pixels, coordinateVersion) {
   // 좌표 중복은 허용하지 않습니다. 서버는 각 칸의 마지막 소유자를 보내야 합니다.

@@ -1,3 +1,23 @@
+var SPLACE_PAINT_COLORS = [
+  "#FFFFFF",
+  "#CBD5E1",
+  "#64748B",
+  "#111827",
+  "#EF4444",
+  "#F97316",
+  "#FACC15",
+  "#84CC16",
+  "#22C55E",
+  "#14B8A6",
+  "#06B6D4",
+  "#2563EB",
+  "#6366F1",
+  "#A855F7",
+  "#EC4899",
+  "#92400E",
+];
+var firebaseSigningOut = false;
+
 function readSavedObject(key) {
   try {
     var text = localStorage.getItem(key);
@@ -25,6 +45,9 @@ function writeSavedObject(key, value) {
   }
 }
 function getLoginUser() {
+  if (window.SPLACE_FIREBASE_ENABLED) {
+    return window.SPLACE_FIREBASE ? window.SPLACE_FIREBASE.getUser() : null;
+  }
   var user = readSavedObject("splaceUser");
   if (
     !user ||
@@ -38,10 +61,36 @@ function getLoginUser() {
   user.departmentName = department.name;
   return user;
 }
-function requireLogin() {
-  if (getLoginUser()) return true;
+async function getFirebaseClient() {
+  var client = await window.SPLACE_FIREBASE_READY;
+  if (!client) throw new Error("Firebase 연결을 확인해 주세요.");
+  return client;
+}
+function redirectToLogin() {
   var target = location.pathname.split("/").pop() + location.search;
   location.replace("login.html?next=" + encodeURIComponent(target));
+}
+async function requireLogin() {
+  if (window.SPLACE_FIREBASE_ENABLED) {
+    try {
+      var client = await getFirebaseClient();
+      var user = await client.restoreSession();
+      if (user) {
+        updateHeaderUser();
+        client.auth.onAuthStateChanged(function (account) {
+          if (!firebaseSigningOut && (!account || account.uid !== user.uid))
+            redirectToLogin();
+        });
+        return true;
+      }
+    } catch (error) {
+      showNotice(
+        "로그인 정보를 불러오지 못했습니다. 연결을 확인한 뒤 다시 열어 주세요.",
+      );
+      return false;
+    }
+  } else if (getLoginUser()) return true;
+  redirectToLogin();
   return false;
 }
 function getQueryParam(name) {
@@ -76,8 +125,8 @@ function makeRoomUrl(buildingId, floorId, roomId) {
   params.set("room", roomId);
   return "room.html?" + params.toString();
 }
-// 색칠 버튼은 등록된 건물의 구조도에서 호실을 고르는 흐름으로 연결합니다.
-function makeRoomEntryUrl(buildingId) {
+// 건물에서 바로 색칠할 수 있는 첫 층을 엽니다.
+function makeFloorEntryUrl(buildingId) {
   var floor = buildingId ? getBuildingEntranceFloor(buildingId) : null;
   return floor
     ? makeFloorUrl(buildingId, floor.id)
@@ -100,7 +149,12 @@ function getRequestedPixel() {
   var x = getQueryParam("x");
   var y = getQueryParam("y");
   if (x === null && y === null) return null;
-  if (getQueryParam("map") !== SPLACE_DATA.canvas.coordinateVersion) {
+  var version = getQueryParam("map");
+  var canvas =
+    version === SPLACE_CAMPUS_V2.coordinateVersion
+      ? SPLACE_CAMPUS_V2
+      : SPLACE_DATA.canvas;
+  if (version !== canvas.coordinateVersion) {
     showNotice(
       "이전 지도 좌표입니다. 평면 지도에서 위치를 다시 선택해 주세요.",
     );
@@ -109,11 +163,16 @@ function getRequestedPixel() {
   if (
     !/^\d+$/.test(x || "") ||
     !/^\d+$/.test(y || "") ||
-    Number(x) >= SPLACE_DATA.canvas.columns ||
-    Number(y) >= SPLACE_DATA.canvas.rows
+    Number(x) >= canvas.columns ||
+    Number(y) >= canvas.rows
   ) {
     showNotice("픽셀 좌표가 올바르지 않습니다. 전체 캔버스를 표시합니다.");
     return null;
+  }
+  if (canvas === SPLACE_CAMPUS_V2) {
+    var size = SPLACE_CAMPUS_SUBDIVISION;
+    var middle = Math.floor(size / 2);
+    return { x: Number(x) * size + middle, y: Number(y) * size + middle };
   }
   return { x: Number(x), y: Number(y) };
 }
@@ -196,13 +255,20 @@ function updateHeaderUser() {
   button.type = "button";
   button.className = "text-button";
   button.textContent = "로그아웃";
-  button.addEventListener("click", function () {
+  button.addEventListener("click", async function () {
+    button.disabled = true;
     try {
-      localStorage.removeItem("splaceUser");
+      if (window.SPLACE_FIREBASE_ENABLED) {
+        firebaseSigningOut = true;
+        var client = await getFirebaseClient();
+        await client.signOut();
+      } else localStorage.removeItem("splaceUser");
+      location.href = "login.html";
     } catch (error) {
-      return;
+      firebaseSigningOut = false;
+      showNotice("로그아웃하지 못했습니다. 다시 시도해 주세요.");
+      button.disabled = false;
     }
-    location.href = "login.html";
   });
   area.appendChild(button);
 }

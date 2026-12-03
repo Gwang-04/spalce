@@ -1,5 +1,5 @@
-document.addEventListener("DOMContentLoaded", function () {
-  if (!requireLogin()) return;
+document.addEventListener("DOMContentLoaded", async function () {
+  if (!(await requireLogin())) return;
   var building = getRequestedBuilding();
   var pixel = getRequestedPixel();
   var requestedFloor = getQueryParam("floor");
@@ -15,11 +15,11 @@ document.addEventListener("DOMContentLoaded", function () {
       ))
   ) {
     showNotice(
-      "이 주소의 호실을 확인할 수 없습니다. 위 버튼으로 구조도에서 호실을 다시 선택해 주세요.",
+      "이 주소의 층 또는 호실을 확인할 수 없습니다. 건물의 층 도면을 확인해 주세요.",
     );
   }
-  function updateRoomEntry(nextBuilding) {
-    var link = document.getElementById("openRoomEditor");
+  function updateFloorEntry(nextBuilding) {
+    var link = document.getElementById("openFloorEditor");
     var floor =
       nextBuilding && building && nextBuilding.id === building.id
         ? getSpaceFloor(building.id, requestedFloor)
@@ -27,20 +27,15 @@ document.addEventListener("DOMContentLoaded", function () {
     var room = floor
       ? getSpaceRoom(nextBuilding.id, floor.id, requestedRoom)
       : null;
-    if (room) {
-      link.href = makeRoomUrl(nextBuilding.id, floor.id, room.id);
-      link.textContent = room.name + " 색칠하러 가기";
-    } else {
-      link.href =
-        floor && floor.layout
-          ? makeFloorUrl(nextBuilding.id, floor.id)
-          : makeRoomEntryUrl(nextBuilding ? nextBuilding.id : null);
-      link.textContent = nextBuilding
-        ? nextBuilding.name + " 호실 보기"
-        : "건물 안 호실 선택";
-    }
+    link.href =
+      floor && floor.layout
+        ? makeFloorUrl(nextBuilding.id, floor.id, room ? room.id : null)
+        : makeFloorEntryUrl(nextBuilding ? nextBuilding.id : null);
+    link.textContent = nextBuilding
+      ? nextBuilding.name + " 층 도면에 색칠"
+      : "건물 층 도면 선택";
   }
-  updateRoomEntry(building);
+  updateFloorEntry(building);
   renderBreadcrumbs([
     { name: "캠퍼스 지도", url: "index.html" },
     { name: "캠퍼스 픽셀 색칠" },
@@ -58,7 +53,7 @@ document.addEventListener("DOMContentLoaded", function () {
     pixel: pixel,
     allowEditor: true,
     onBuildingSelect: function (nextBuilding) {
-      updateRoomEntry(nextBuilding);
+      updateFloorEntry(nextBuilding);
       document.getElementById("canvasFocusName").textContent = nextBuilding
         ? nextBuilding.name + " 영역"
         : "숭실대학교 전체";

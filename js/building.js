@@ -1,5 +1,5 @@
-document.addEventListener("DOMContentLoaded", function () {
-  if (!requireLogin()) return;
+document.addEventListener("DOMContentLoaded", async function () {
+  if (!(await requireLogin())) return;
   var building = getRequestedBuilding();
   if (!getQueryParam("building"))
     building =
@@ -18,7 +18,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   function renderBuilding(nextBuilding) {
     building = nextBuilding;
-    renderRoomGameSummary("buildingRoomGame", building ? building.id : null);
+    renderFloorGameSummary("buildingFloorGame", building ? building.id : null);
     var name = building ? building.name : "전체 캠퍼스";
     var stats = getCanvasStats(building ? building.id : null);
     document.title = name + " 영역 | Splace";
@@ -94,9 +94,9 @@ document.addEventListener("DOMContentLoaded", function () {
     renderRanking("buildingRanking", stats);
     renderLegend("buildingLegend");
     var paintLink = document.getElementById("buildingCanvasLink");
-    paintLink.href = makeRoomEntryUrl(building ? building.id : null);
+    paintLink.href = makeFloorEntryUrl(building ? building.id : null);
     paintLink.textContent = building
-      ? "호실 선택하고 색칠하기"
+      ? "층 도면에서 색칠하기"
       : "건물 선택하고 색칠하기";
     var naver = document.getElementById("buildingNaverMap");
     naver.href = makeNaverMapUrl(

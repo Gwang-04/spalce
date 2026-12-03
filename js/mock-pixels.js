@@ -104,7 +104,7 @@
     "ai",
     1,
   );
-  if (!validatePixelSnapshot(pixels))
+  if (!validatePixelSnapshot(pixels, SPLACE_CAMPUS_V2))
     throw new Error("모의 픽셀 데이터가 올바르지 않습니다.");
-  SPLACE_PIXELS = pixels;
+  SPLACE_PIXELS = expandCampusPixels(pixels);
 })();

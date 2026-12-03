@@ -4,6 +4,8 @@ var fs = require("node:fs");
 var path = require("node:path");
 var root = path.resolve(__dirname, "..");
 var port = Number(process.env.PORT || 5500);
+var demo = process.argv.includes("--demo");
+var emulator = process.argv.includes("--emulator");
 var types = {
   ".html": "text/html",
   ".css": "text/css",
@@ -44,6 +46,28 @@ var server = http.createServer(function (request, response) {
   if (!type) {
     response.writeHead(404);
     response.end("Not found");
+    return;
+  }
+  if (pathname === "/js/firebase-config.js" && (demo || emulator)) {
+    response.writeHead(200, {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    var config = emulator
+      ? {
+          apiKey: "demo-api-key",
+          authDomain: "localhost",
+          projectId: "demo-splace",
+          appId: "1:123456:web:abc123",
+        }
+      : {};
+    response.end(
+      "window.SPLACE_FIREBASE_CONFIG = " +
+        JSON.stringify(config) +
+        "; window.SPLACE_USE_FIREBASE_EMULATORS = " +
+        emulator +
+        ";",
+    );
     return;
   }
   fs.readFile(file, function (error, data) {

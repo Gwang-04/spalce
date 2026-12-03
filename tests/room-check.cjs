@@ -8,7 +8,7 @@ const { chromium } = require(
 const root = path.resolve(__dirname, "..");
 
 (async () => {
-  const server = spawn(process.execPath, ["tools/serve.js"], {
+  const server = spawn(process.execPath, ["tools/serve.js", "--demo"], {
     cwd: root,
     env: { ...process.env, PORT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -92,9 +92,8 @@ const root = path.resolve(__dirname, "..");
       "info-1-101",
     );
     await page.click("#clearRoomSelection");
-    assert.equal(await page.locator("#enterRoomCanvas").isVisible(), false);
-    await page.locator('.floor-room-row[data-room-id="info-1-101"]').click();
-    await page.click("#enterRoomCanvas");
+    assert.equal(await page.locator("#enterRoomCanvas").count(), 0);
+    await page.goto(roomUrl("101"));
     await page.waitForFunction(() => !!window.SPLACE_ROOM_CONTEXT);
     await page.waitForFunction(() =>
       document.getElementById("roomCooldown").textContent.includes("준비 완료"),

@@ -1,6 +1,7 @@
-// 캠퍼스 전체는 하나의 304×238 캔버스입니다. 실내 호실 저장소와 구분합니다.
+// 예전 작품을 바탕으로 표시하고 새 격자에서 칠한 칸만 저장합니다.
 var SPLACE_CAMPUS_CONFIG = {
   storageKey: "splaceCampus:" + SPLACE_DATA.canvas.coordinateVersion,
+  legacyStorageKey: "splaceCampus:" + SPLACE_CAMPUS_V2.coordinateVersion,
   cooldownMs: 1000,
 };
 var SPLACE_CAMPUS_SEED = getPixelSnapshot();
@@ -18,14 +19,15 @@ function createCampusSnapshot(pixels) {
   };
 }
 
-function validateCampusSnapshot(snapshot) {
+function validateCampusSnapshot(snapshot, canvas) {
+  canvas = canvas || SPLACE_DATA.canvas;
   if (
     !snapshot ||
     snapshot.canvasId !== SPLACE_DATA.canvas.id ||
-    snapshot.coordinateVersion !== SPLACE_DATA.canvas.coordinateVersion ||
-    snapshot.columns !== SPLACE_DATA.canvas.columns ||
-    snapshot.rows !== SPLACE_DATA.canvas.rows ||
-    !validatePixelSnapshot(snapshot.pixels) ||
+    snapshot.coordinateVersion !== canvas.coordinateVersion ||
+    snapshot.columns !== canvas.columns ||
+    snapshot.rows !== canvas.rows ||
+    !validatePixelSnapshot(snapshot.pixels, canvas) ||
     typeof snapshot.updatedAt !== "string" ||
     !Number.isFinite(Date.parse(snapshot.updatedAt)) ||
     !snapshot.cooldowns ||
@@ -44,19 +46,58 @@ function validateCampusSnapshot(snapshot) {
   return true;
 }
 
-function readCampusSnapshot() {
-  var text = localStorage.getItem(SPLACE_CAMPUS_CONFIG.storageKey);
-  if (text === null) {
-    return createCampusSnapshot(
-      SPLACE_CAMPUS_SEED.map(function (pixel) {
-        return Object.assign({}, pixel);
-      }),
-    );
-  }
+function readSavedCampusSnapshot(key, canvas) {
+  var text = localStorage.getItem(key);
+  if (text === null) return null;
   var snapshot = JSON.parse(text);
-  if (!validateCampusSnapshot(snapshot))
+  if (!validateCampusSnapshot(snapshot, canvas))
     throw new Error("캠퍼스 저장 형식이 올바르지 않습니다.");
   return snapshot;
+}
+
+function readCampusLayers() {
+  var legacy = readSavedCampusSnapshot(
+    SPLACE_CAMPUS_CONFIG.legacyStorageKey,
+    SPLACE_CAMPUS_V2,
+  );
+  var edited = readSavedCampusSnapshot(SPLACE_CAMPUS_CONFIG.storageKey);
+  if (!edited) {
+    edited = createCampusSnapshot([]);
+    if (legacy) {
+      edited.updatedAt = legacy.updatedAt;
+      edited.cooldowns = legacy.cooldowns;
+    }
+  }
+  return { legacy: legacy, edited: edited };
+}
+
+function combineCampusLayers(layers) {
+  var base = layers.legacy
+    ? expandCampusPixels(layers.legacy.pixels)
+    : SPLACE_CAMPUS_SEED;
+  var edits = new Map();
+  var columns = SPLACE_DATA.canvas.columns;
+  layers.edited.pixels.forEach(function (pixel) {
+    edits.set(pixel.y * columns + pixel.x, pixel);
+  });
+  // 같은 칸에 새 색이 있으면 그 칸만 기존 그림 위에 덮어씁니다.
+  var pixels = base.map(function (pixel) {
+    var key = pixel.y * columns + pixel.x;
+    var edit = edits.get(key);
+    if (edit) {
+      edits.delete(key);
+      return edit;
+    }
+    return pixel;
+  });
+  edits.forEach(function (pixel) {
+    pixels.push(pixel);
+  });
+  return Object.assign({}, layers.edited, { pixels: pixels });
+}
+
+function readCampusSnapshot() {
+  return combineCampusLayers(readCampusLayers());
 }
 
 function applyCampusSnapshot(snapshot) {
@@ -101,10 +142,11 @@ function paintCampusPixel(x, y, color) {
     };
   try {
     // 같은 사이트의 다른 탭이 먼저 저장했을 수 있으므로 매 입력마다 최신 자료를 읽습니다.
-    var next = readCampusSnapshot();
+    var layers = readCampusLayers();
+    var next = layers.edited;
     var now = Date.now();
     if ((next.cooldowns[user.studentId] || 0) > now) {
-      applyCampusSnapshot(next);
+      applyCampusSnapshot(combineCampusLayers(layers));
       return {
         ok: false,
         message: "대기 시간이 끝나면 다시 색칠할 수 있어요.",
@@ -126,7 +168,7 @@ function paintCampusPixel(x, y, color) {
     next.cooldowns[user.studentId] = now + SPLACE_CAMPUS_CONFIG.cooldownMs;
     next.updatedAt = new Date(now).toISOString();
     localStorage.setItem(SPLACE_CAMPUS_CONFIG.storageKey, JSON.stringify(next));
-    applyCampusSnapshot(next);
+    applyCampusSnapshot(combineCampusLayers(layers));
     return {
       ok: true,
       message: "X " + x + " · Y " + y + "에 색칠하고 저장했어요.",
@@ -146,6 +188,10 @@ window.addEventListener("pageshow", function (event) {
   if (event.persisted) loadCampusSnapshot();
 });
 window.addEventListener("storage", function (event) {
-  if (event.key === null || event.key === SPLACE_CAMPUS_CONFIG.storageKey)
+  if (
+    event.key === null ||
+    event.key === SPLACE_CAMPUS_CONFIG.storageKey ||
+    event.key === SPLACE_CAMPUS_CONFIG.legacyStorageKey
+  )
     loadCampusSnapshot();
 });

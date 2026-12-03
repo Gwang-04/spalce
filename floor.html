@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="css/pages.css" />
     <link rel="stylesheet" href="css/responsive.css" />
     <link rel="stylesheet" href="css/floor.css" />
-    <link rel="stylesheet" href="css/room-summary.css" />
+    <link rel="stylesheet" href="css/campus-editor.css" />
   </head>
   <body class="floor-page">
     <a class="skip-link" href="#main">본문으로 이동</a>
@@ -37,9 +37,7 @@
           <span>층 선택</span>
           <select id="floorLevels"></select>
         </label>
-        <span id="floorViewBadge" class="demo-badge">
-          도면 예시 · 읽기 전용
-        </span>
+        <span id="floorViewBadge" class="demo-badge"> 층 도면 색칠 </span>
       </div>
       <section
         id="floorPhoto"
@@ -69,17 +67,66 @@
       <div id="floorWorkspace" hidden>
         <div class="floor-workspace">
           <section class="floor-primary" aria-label="층 평면도">
+            <section
+              id="floorPaintPanel"
+              class="campus-editor"
+              aria-labelledby="floorPaintTitle"
+            >
+              <div class="campus-editor-heading">
+                <div>
+                  <h2 id="floorPaintTitle">이 층에 색칠하기</h2>
+                  <p>색을 골라 도면의 호실이나 복도에 한 칸씩 찍으세요.</p>
+                </div>
+                <div class="segmented" aria-label="층 도면 조작">
+                  <button
+                    id="floorBrowseMode"
+                    type="button"
+                    aria-pressed="true"
+                  >
+                    도면 둘러보기
+                  </button>
+                  <button
+                    id="floorPaintMode"
+                    type="button"
+                    aria-pressed="false"
+                  >
+                    도면에 색칠
+                  </button>
+                </div>
+              </div>
+              <div
+                id="floorPalette"
+                class="campus-palette"
+                role="group"
+                aria-label="층 색상 팔레트"
+              ></div>
+              <div class="campus-editor-meta">
+                <span id="floorPaintStatus" role="status"
+                  >색을 고르면 색칠 모드가 켜져요.</span
+                >
+                <strong id="floorPaintCooldown">색칠 준비 완료</strong>
+              </div>
+              <p
+                id="floorConnection"
+                class="small muted"
+                role="status"
+                hidden
+              ></p>
+              <p class="campus-editor-help">
+                휠·버튼으로 확대 · 드래그로 이동 · 방향키로 선택, Enter로 색칠
+              </p>
+            </section>
             <div class="floor-toolbar">
               <div class="segmented" aria-label="구조도 표시">
                 <button type="button" data-floor-mode="art" aria-pressed="true">
-                  예시 작품
+                  작품
                 </button>
                 <button
                   type="button"
                   data-floor-mode="ownership"
                   aria-pressed="false"
                 >
-                  예시 점유
+                  학과 점유
                 </button>
                 <button
                   type="button"
@@ -138,7 +185,7 @@
                     <canvas
                       id="floorPixels"
                       role="img"
-                      aria-label="호실 윤곽 안의 읽기 전용 모의 픽셀 작품"
+                      aria-label="이 층 도면에 저장한 픽셀 작품"
                     ></canvas>
                   </div>
                   <svg
@@ -206,18 +253,12 @@
                 사진의 출구 방향
               </span>
             </div>
-            <p class="floor-source-note">사진 기반 약도 · 정밀 도면 아님</p>
+            <p class="floor-source-note">
+              사진 기반 약도 · 정밀 도면 아님
+              <span id="floorExampleNote" hidden> · 시연용 예시 그림 포함</span>
+            </p>
           </section>
           <aside class="floor-inspector">
-            <section class="floor-inspector-section" aria-label="호실 게임">
-              <div id="floorRoomGame" data-room-summary></div>
-              <a id="enterRoomCanvas" class="btn btn-primary full-width" hidden>
-                픽셀 캔버스 입장
-              </a>
-              <p id="roomSelectionHint" class="small muted">
-                도면이나 목록에서 호실을 선택하면 색칠할 수 있어요.
-              </p>
-            </section>
             <section
               class="floor-inspector-section"
               aria-labelledby="floorSelectionTitle"
@@ -233,22 +274,19 @@
                   선택 해제
                 </button>
               </div>
-              <details class="floor-review">
-                <summary>도면 예시 통계 보기</summary>
-                <p id="floorSelectionLeader" class="winner-line"></p>
-                <div id="floorSelectionOccupancy" class="area-occupancy"></div>
-                <dl class="info-list">
-                  <dt>표시된 픽셀</dt>
-                  <dd id="floorClaimed"></dd>
-                  <dt>점유 비율</dt>
-                  <dd id="floorClaimedPercent"></dd>
-                  <dt>선택 호실</dt>
-                  <dd id="floorRoomNumber">전체</dd>
-                </dl>
-                <p class="small muted">
-                  도면의 예시 작품 집계 · 호실 게임과 별도
-                </p>
-              </details>
+              <p id="floorSelectionLeader" class="winner-line"></p>
+              <div id="floorSelectionOccupancy" class="area-occupancy"></div>
+              <dl class="info-list">
+                <dt>점유된 픽셀</dt>
+                <dd id="floorClaimed"></dd>
+                <dt>점유 비율</dt>
+                <dd id="floorClaimedPercent"></dd>
+                <dt>선택 호실</dt>
+                <dd id="floorRoomNumber">전체</dd>
+              </dl>
+              <p id="floorStatsSource" class="small muted">
+                이 브라우저에 저장한 층 픽셀 기준
+              </p>
             </section>
             <section
               class="floor-inspector-section"
@@ -258,7 +296,9 @@
                 <h2 id="roomListTitle">호실</h2>
                 <span id="floorRoomCount" class="small muted"></span>
               </div>
-              <p class="small muted">이 브라우저에 저장된 호실 게임 기준</p>
+              <p class="small muted">
+                호실을 선택하면 해당 구역의 점유율을 볼 수 있어요.
+              </p>
               <div id="floorRoomList" class="floor-room-list"></div>
             </section>
             <section
@@ -266,10 +306,7 @@
               aria-labelledby="floorRankingTitle"
             >
               <details class="floor-review">
-                <summary id="floorRankingTitle">도면 예시 순위 보기</summary>
-                <div class="section-heading">
-                  <span class="small muted">모의 데이터</span>
-                </div>
+                <summary id="floorRankingTitle">층 전체 학과 순위</summary>
                 <div id="floorRanking" class="rank-list"></div>
                 <div
                   id="floorLegend"
@@ -299,8 +336,10 @@
     <script src="js/culture-floor-plans.js"></script>
     <script src="js/library-floor-plans.js"></script>
     <script src="js/common.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script src="js/firebase.js"></script>
     <script src="js/room-state.js"></script>
-    <script src="js/room-summary.js"></script>
+    <script src="js/floor-state.js"></script>
     <script src="js/floor-preview.js"></script>
     <script src="js/floor.js"></script>
   </body>

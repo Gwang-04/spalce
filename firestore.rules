@@ -1,0 +1,142 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function validDepartment(departmentId) {
+      return departmentId in ['ai', 'computer', 'media', 'industrial'];
+    }
+
+    function userProfile(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function cooldownElapsed(previous) {
+      return previous is timestamp && request.time >= previous + duration.value(5, 's');
+    }
+
+    function validCooldownWrite(uid, data) {
+      return data.keys().hasOnly(['lastPaintAt', 'lastPixel'])
+        && data.lastPaintAt == request.time
+        && data.lastPixel is path
+        && getAfter(data.lastPixel).data.updatedBy == uid
+        && getAfter(data.lastPixel).data.updatedAt == request.time;
+    }
+
+    function claimsCooldown(pixelPath) {
+      let uid = request.auth.uid;
+      let cooldownPath = /databases/$(database)/documents/userCooldowns/$(uid);
+      let next = getAfter(cooldownPath).data;
+      return next.lastPixel == pixelPath
+        && next.lastPaintAt == request.time
+        && (!exists(cooldownPath) || cooldownElapsed(get(cooldownPath).data.lastPaintAt));
+    }
+
+    function validPixel(data, pixelId, columns, rows) {
+      return data.x is int && data.x >= 0 && data.x < columns
+        && data.y is int && data.y >= 0 && data.y < rows
+        && pixelId == string(data.x) + '_' + string(data.y)
+        && data.color.matches('^#[0-9A-Fa-f]{6}$')
+        && validDepartment(data.departmentId)
+        && data.departmentId == userProfile(request.auth.uid).departmentId
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function floorGrid(buildingId, floorId) {
+      let sizes = {
+        'info': {
+          'B1': [120, 260], '1': [200, 180], '2': [200, 260],
+          '3': [200, 260], '4': [200, 260], '5': [200, 260], '6': [200, 260]
+        },
+        'hyungnam': {
+          'B1': [250, 138], '1': [280, 106], '3': [250, 130],
+          '4': [284, 146], '5': [260, 130]
+        },
+        'student': {
+          '1': [262, 216], '2': [270, 211], '3': [269, 200], '4': [173, 322]
+        },
+        'culture': {
+          '1': [254, 185], '2': [254, 185], '3': [254, 185], '4': [254, 185]
+        },
+        'library': { '2': [248, 180], '3': [248, 180], '4': [248, 180] }
+      };
+      return sizes.get(buildingId, {}).get(floorId, [0, 0]);
+    }
+
+    function validFloorPixel(buildingId, floorId, pixelId, data) {
+      let size = floorGrid(buildingId, floorId);
+      let revision = buildingId == 'info' && floorId == '1' ? '2' : '1';
+      return data.keys().hasOnly([
+          'buildingId', 'floorId', 'version', 'x', 'y',
+          'color', 'departmentId', 'updatedBy', 'updatedAt'
+        ])
+        && data.buildingId == buildingId
+        && data.floorId == floorId
+        && data.version == buildingId + '-' + floorId + '-layout-v' + revision
+        && validPixel(data, pixelId, size[0], size[1]);
+    }
+
+    match /users/{uid} {
+      allow get: if owns(uid);
+      allow list: if false;
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly(['studentId', 'departmentId', 'createdAt'])
+        && request.resource.data.keys().hasAll(['studentId', 'departmentId', 'createdAt'])
+        && request.resource.data.studentId.matches('^[0-9]{8}$')
+        && request.auth.token.email == request.resource.data.studentId + '@student.splace.invalid'
+        && validDepartment(request.resource.data.departmentId)
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /userCooldowns/{uid} {
+      allow get: if owns(uid);
+      allow list: if false;
+      allow create: if owns(uid)
+        && validCooldownWrite(uid, request.resource.data);
+      allow update: if owns(uid)
+        && cooldownElapsed(resource.data.lastPaintAt)
+        && validCooldownWrite(uid, request.resource.data);
+      allow delete: if false;
+    }
+
+    match /buildings/{buildingId}/floors/{floorId}/floorPixels/{pixelId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && validFloorPixel(buildingId, floorId, pixelId, request.resource.data)
+        && claimsCooldown(
+          /databases/$(database)/documents/buildings/$(buildingId)/floors/$(floorId)/floorPixels/$(pixelId)
+        );
+    }
+
+    match /buildings/{buildingId}/floors/{floorId}/rooms/{roomId}/pixels/{pixelId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'buildingId', 'floorId', 'roomId', 'version', 'x', 'y',
+          'color', 'departmentId', 'updatedBy', 'updatedAt'
+        ])
+        && request.resource.data.buildingId == buildingId
+        && request.resource.data.floorId == floorId
+        && request.resource.data.roomId == roomId
+        && request.resource.data.version == 'room-v1'
+        && floorGrid(buildingId, floorId)[0] > 0
+        && validPixel(request.resource.data, pixelId, 40, 40)
+        && claimsCooldown(
+          /databases/$(database)/documents/buildings/$(buildingId)/floors/$(floorId)/rooms/$(roomId)/pixels/$(pixelId)
+        );
+      allow delete: if false;
+    }
+
+    match /{path=**}/floorPixels/{pixelId} {
+      allow list: if signedIn();
+    }
+  }
+}

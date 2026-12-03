@@ -1,15 +1,63 @@
-// A의 최신 공간 데이터와 B의 편집기가 같은 호실/저장소를 사용하는지 검증합니다.
+// 층 도면의 실제 입력, 저장 분리, 집계를 브라우저에서 확인합니다.
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { pathToFileURL } = require("node:url");
 const { spawn } = require("node:child_process");
 const { chromium } = require(
   process.env.SPLACE_PLAYWRIGHT_PATH || "playwright",
 );
 const root = path.resolve(__dirname, "..");
 
+async function login(page, base) {
+  await page.goto(base + "/login.html");
+  await page.fill("#studentId", "20261234");
+  await page.selectOption("#department", "ai");
+  await page.click("#loginButton");
+  await page.waitForURL("**/index.html");
+}
+
+async function openFloor(page, base, building, floor) {
+  await page.goto(
+    base + "/floor.html?building=" + building + "&floor=" + floor,
+  );
+  await page.waitForFunction(() => !!window.SPLACE_FLOOR_CONTEXT);
+}
+
+async function pointOnPlan(page, cell) {
+  await page.locator("#floorViewport").scrollIntoViewIfNeeded();
+  return page.evaluate(({ x, y }) => {
+    const ctx = SPLACE_FLOOR_CONTEXT;
+    const layout = getSpaceFloor(ctx.buildingId, ctx.floorId).layout;
+    const scene = document.getElementById("floorScene");
+    const view = document.getElementById("floorViewport");
+    const relX = ((x + 0.5) * ctx.cellSize) / layout.width;
+    const relY = ((y + 0.5) * ctx.cellSize) / layout.height;
+    view.scrollLeft = relX * scene.clientWidth - view.clientWidth / 2;
+    view.scrollTop = relY * scene.clientHeight - view.clientHeight / 2;
+    const before = scene.getBoundingClientRect();
+    const initialY = before.top + relY * before.height;
+    if (initialY < 24 || initialY > innerHeight - 24)
+      window.scrollBy(0, initialY - innerHeight / 2);
+    const rect = scene.getBoundingClientRect();
+    return {
+      x: rect.left + relX * rect.width,
+      y: rect.top + relY * rect.height,
+    };
+  }, cell);
+}
+
+async function clickCell(page, cell, touch = false) {
+  const point = await pointOnPlan(page, cell);
+  if (touch) await page.touchscreen.tap(point.x, point.y);
+  else await page.mouse.click(point.x, point.y);
+}
+
+const snapshot = (page) =>
+  page.evaluate(() => SPLACE_FLOOR_CONTEXT.getSnapshot());
+const noCooldown = (page) =>
+  page.waitForFunction(() => SPLACE_FLOOR_CONTEXT.getRemainingMs() === 0);
+
 (async function () {
-  const server = spawn(process.execPath, ["tools/serve.js"], {
+  const server = spawn(process.execPath, ["tools/serve.js", "--demo"], {
     cwd: root,
     env: { ...process.env, PORT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -29,7 +77,7 @@ const root = path.resolve(__dirname, "..");
       headless: true,
     });
     const context = await browser.newContext({
-      viewport: { width: 1440, height: 1050 },
+      viewport: { width: 1440, height: 1080 },
     });
     const page = await context.newPage();
     const errors = [];
@@ -37,301 +85,181 @@ const root = path.resolve(__dirname, "..");
     page.on("response", (response) => {
       if (response.status() >= 400) errors.push(response.url());
     });
-    await page.goto(base + "/login.html");
-    await page.fill("#studentId", "20261234");
-    await page.selectOption("#department", "ai");
-    await page.click("#loginButton");
-    await page.waitForURL("**/index.html");
-    const floors = await page.evaluate(() =>
-      SPLACE_SPACES.buildings.flatMap((building) =>
-        building.floors.map((floor) => ({
-          building: building.id,
-          floor: floor.id,
-          room: floor.rooms[0].id,
-          count: floor.rooms.length,
-        })),
-      ),
-    );
-    assert.equal(floors.length, 23);
-    assert.equal(
-      floors.reduce((sum, floor) => sum + floor.count, 0),
-      442,
-    );
-    const painted = new Set();
-    const samples = [];
-    for (const floor of floors) {
-      const query = new URLSearchParams({
-        building: floor.building,
-        floor: floor.floor,
-        room: floor.room,
-      }).toString();
-      await page.goto(base + "/floor.html?" + query);
-      assert.equal(
-        await page.locator("#enterRoomCanvas").getAttribute("href"),
-        "room.html?" + query,
-      );
-      await page.click("#enterRoomCanvas");
-      await page.waitForFunction(() => !!window.SPLACE_ROOM_CONTEXT);
-      const current = await page.evaluate(() => ({
-        roomId: SPLACE_ROOM_CONTEXT.roomId,
-        config: SPLACE_ROOM_CONTEXT.config,
-        pixels: SPLACE_ROOM_CONTEXT.getPixels(),
-      }));
-      assert.equal(current.roomId, floor.room);
-      assert.equal(current.config.columns * current.config.rows, 1600);
-      assert.deepEqual(current.pixels, []);
-      if (!painted.has(floor.building)) {
-        await page.waitForFunction(() =>
-          document
-            .getElementById("roomCooldown")
-            .textContent.includes("준비 완료"),
+    await login(page, base);
+
+    const initial = await page.evaluate(() => getFloorGameSummary(null));
+    assert.equal(initial.floorCount, 23);
+    assert.equal(initial.groups.length, 5);
+    assert.ok(initial.stats.capacity > 0);
+    assert.equal(initial.stats.claimed, 0);
+    await page.goto(base + "/building.html?building=info");
+    await page.click("#buildingCanvasLink");
+    await page.waitForURL("**/floor.html?building=info&floor=1");
+    assert.equal(await page.locator("#enterRoomCanvas").count(), 0);
+    const otherTab = await context.newPage();
+    await openFloor(otherTab, base, "info", "1");
+
+    const roomCell = { x: 147, y: 42 };
+    const readRoomCell = () =>
+      page.locator("#floorPixels").evaluate((canvas, cell) => {
+        const size = SPLACE_FLOOR_CONTEXT.cellSize;
+        return Array.from(
+          canvas
+            .getContext("2d")
+            .getImageData(cell.x * size + 2, cell.y * size + 2, 1, 1).data,
         );
-        await page.click('[data-color="#EF4444"]');
-        const box = await page.locator("#roomCanvas").boundingBox();
-        const cell = Math.min(box.width - 32, box.height - 32) / 40;
-        await page.mouse.click(
-          box.x + (box.width - cell * 40) / 2 + cell * 2.5,
-          box.y + (box.height - cell * 40) / 2 + cell * 3.5,
-        );
-        assert.equal(
-          await page.evaluate(() => SPLACE_ROOM_CONTEXT.getPixels().length),
-          1,
-        );
-        painted.add(floor.building);
-        samples.push(floor);
-        await page.click("#backToFloor");
-        await page.waitForFunction(() => !!window.SPLACE_FLOOR_CONTEXT);
-        assert.equal(
-          await page.locator("#floorRoomGame").getAttribute("data-claimed"),
-          "1",
-        );
-        assert.deepEqual(
-          await page
-            .locator(".room-saved-preview")
-            .evaluate((canvas) =>
-              Array.from(
-                canvas.getContext("2d").getImageData(12, 17, 1, 1).data,
-              ),
-            ),
-          [239, 68, 68, 255],
-        );
-        assert.equal(
-          await page.evaluate(() => SPLACE_FLOOR_CONTEXT.selectedRoomId),
-          floor.room,
-        );
-        await page.click("#clearRoomSelection");
-        assert.equal(await page.locator("#enterRoomCanvas").isVisible(), false);
-        assert.equal(
-          await page.locator("#floorRoomGame").getAttribute("data-capacity"),
-          String(floor.count * 1600),
-        );
+      }, roomCell);
+    assert.deepEqual(await readRoomCell(), [37, 99, 235, 255]);
+    assert.deepEqual(await snapshot(page), []);
+    await page.click('[data-floor-mode="ownership"]');
+    assert.deepEqual(await readRoomCell(), [0, 0, 0, 0]);
+    const corridor = await page.evaluate(() => {
+      const floor = getSpaceFloor("info", "1");
+      const grid = getFloorGrid(floor);
+      const rooms = getFloorRoomIndex(floor);
+      const middle = grid.firstCell.y * grid.columns + grid.firstCell.x;
+      for (let d = 1; d < grid.mask.length; d++) {
+        const at = middle + d;
+        if (grid.mask[at] && !rooms.byCell[at])
+          return { x: at % grid.columns, y: Math.floor(at / grid.columns) };
       }
-    }
+      throw new Error("Missing interior cell outside rooms");
+    });
+    await page.locator('#floorPalette [data-color="#EF4444"]').click();
+    assert.equal(await page.locator("#floorGrid").isVisible(), true);
+    await page.selectOption("#floorGridMode", "off");
+    assert.equal(await page.locator("#floorGrid").isVisible(), false);
+    await page.selectOption("#floorGridMode", "auto");
+    await clickCell(page, roomCell);
+    assert.deepEqual(await readRoomCell(), [239, 68, 68, 255]);
+    assert.deepEqual(await snapshot(page), [
+      {
+        ...roomCell,
+        color: "#EF4444",
+        departmentId: "ai",
+        roomId: "info-1-101",
+      },
+    ]);
+    await otherTab.waitForFunction(
+      () => SPLACE_FLOOR_CONTEXT.getSnapshot().length === 1,
+    );
+    await clickCell(page, corridor);
+    assert.equal((await snapshot(page)).length, 1);
+    assert.match(await page.locator("#floorPaintStatus").textContent(), /대기/);
+    await noCooldown(page);
+
+    await page.click("#floorZoomIn");
+    const dragStart = await pointOnPlan(page, corridor);
+    await page.mouse.move(dragStart.x, dragStart.y);
+    await page.mouse.down();
+    await page.mouse.move(dragStart.x + 36, dragStart.y + 22, { steps: 5 });
+    await page.mouse.up();
+    assert.equal((await snapshot(page)).length, 1);
+    assert.equal(
+      await page.evaluate(() => SPLACE_FLOOR_CONTEXT.getRemainingMs()),
+      0,
+    );
+    await clickCell(page, corridor);
+    assert.equal((await snapshot(page)).length, 2);
+    assert.equal((await snapshot(page))[1].roomId, null);
+    await page.reload();
+    assert.equal((await snapshot(page)).length, 2);
+    await page.click('[data-floor-mode="art"]');
+    assert.deepEqual(await readRoomCell(), [239, 68, 68, 255]);
+    await page.locator('.floor-room-row[data-room-id="info-1-101"]').click();
+    assert.equal(await page.locator("#floorClaimed").textContent(), "1 px");
+    assert.equal(
+      await page.evaluate(() => SPLACE_FLOOR_CONTEXT.getStats().claimed),
+      2,
+    );
+    await page.selectOption("#floorLevels", "2");
+    await page.waitForURL("**/floor.html?building=info&floor=2");
+    assert.deepEqual(await snapshot(page), []);
+    await noCooldown(page);
+    await page.click("#floorPaintMode");
+    const secondFloorCell = await page.evaluate(
+      () => getFloorGrid(getSpaceFloor("info", "2")).firstCell,
+    );
+    await clickCell(page, secondFloorCell);
+    assert.equal((await snapshot(page)).length, 1);
+    await openFloor(page, base, "info", "1");
+    assert.equal((await snapshot(page)).length, 2);
     console.log(
-      "PASS 23 floors / 442 registered rooms, all building editors, real pointer input, saved thumbnails and room return",
+      "PASS physical floor clicks, corridor painting, drag, cooldown, tabs, reload and independent floors",
     );
 
-    await page.goto(base + "/index.html");
-    const summary = await page.evaluate(() => getRoomGameSummary());
-    assert.equal(summary.stats.claimed, 5);
-    assert.equal(summary.stats.capacity, 442 * 1600);
-    assert.equal(summary.stats.pixels.ai, 5);
-    assert.equal(
-      summary.groups.reduce((sum, group) => sum + group.stats.claimed, 0),
-      5,
-    );
-    assert.equal(
-      await page.locator("#campusRoomGame").getAttribute("data-claimed"),
-      "5",
-    );
-    for (const sample of samples) {
-      await page.goto(base + "/building.html?building=" + sample.building);
-      assert.equal(
-        await page.locator("#buildingRoomGame").getAttribute("data-claimed"),
-        "1",
-      );
-      await page.goto(base + "/ranking.html?building=" + sample.building);
-      assert.equal(
-        await page.locator("#rankingRoomGame").getAttribute("data-claimed"),
-        "1",
-      );
-      assert.equal(
-        await page.evaluate(
-          ({ building, floor, room }) =>
-            getRoomGameSummary(building, floor, room).stats.claimed,
-          sample,
-        ),
-        1,
-      );
-    }
     await page.goto(base + "/ranking.html");
     assert.equal(
-      await page.locator("#rankingRoomGame").getAttribute("data-claimed"),
-      "5",
-    );
-    await page.selectOption("#rankingScope", "common");
-    assert.equal(await page.locator("#rankingRoomGame").isVisible(), false);
-    assert.equal(await page.evaluate(() => getRoomGameSummary("bad")), null);
-    assert.equal(
-      await page.evaluate(() =>
-        getRoomGameSummary("culture", "1", "info-1-101"),
-      ),
-      null,
-    );
-    console.log(
-      "PASS room/floor/building/campus count conservation and separate outdoor sample statistics",
-    );
-
-    const sample = samples[0];
-    const query = new URLSearchParams({
-      building: sample.building,
-      floor: sample.floor,
-      room: sample.room,
-    }).toString();
-    await page.goto(base + "/room.html?" + query);
-    const tab = await context.newPage();
-    await tab.goto(base + "/room.html?" + query);
-    await tab.waitForFunction(() =>
-      document.getElementById("roomCooldown").textContent.includes("준비 완료"),
-    );
-    assert.equal(
-      await tab.evaluate(() =>
-        SPLACE_ROOM_CONTEXT.submitPixel(4, 4, "#FFFFFF"),
-      ),
-      true,
-    );
-    await page.waitForFunction(
-      () => SPLACE_ROOM_CONTEXT.getPixels().length === 2,
-    );
-    assert.equal(
-      await page.evaluate(() =>
-        SPLACE_ROOM_CONTEXT.submitPixel(5, 5, "#FFFFFF"),
-      ),
-      false,
-    );
-    await page.waitForFunction(() =>
-      document.getElementById("roomCooldown").textContent.includes("준비 완료"),
-    );
-    assert.equal(
-      await page.evaluate(() =>
-        SPLACE_ROOM_CONTEXT.submitPixel(5, 5, "#FFFFFF"),
-      ),
-      true,
-    );
-    await tab.waitForFunction(
-      () => SPLACE_ROOM_CONTEXT.getPixels().length === 3,
-    );
-    await tab.goto(base + "/floor.html?" + query);
-    assert.equal(
-      await tab.locator("#floorRoomGame").getAttribute("data-claimed"),
+      await page.locator("#rankingFloorGame").getAttribute("data-claimed"),
       "3",
     );
-    await page.waitForFunction(() =>
-      document.getElementById("roomCooldown").textContent.includes("준비 완료"),
+    await page.selectOption("#rankingScope", "info");
+    assert.equal(
+      await page.locator("#rankingFloorGame").getAttribute("data-claimed"),
+      "3",
     );
     assert.equal(
-      await page.evaluate(() =>
-        SPLACE_ROOM_CONTEXT.submitPixel(6, 6, "#FFFFFF"),
+      await page.evaluate(() => getRoomGameSummary().stats.claimed),
+      0,
+    );
+    await page.goto(base + "/index.html");
+    assert.equal(
+      await page.locator("#campusFloorGame").getAttribute("data-claimed"),
+      "3",
+    );
+    assert.equal(
+      await page.evaluate(() => getFloorGameSummary("student").stats.claimed),
+      0,
+    );
+    console.log("PASS campus, building and rankings count real floor pixels");
+
+    const touch = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const mobile = await touch.newPage();
+    await login(mobile, base);
+    await openFloor(mobile, base, "student", "2");
+    const sample = await mobile.evaluate(() => {
+      const floor = getSpaceFloor("student", "2");
+      const hole = getSpaceBounds(floor.layout.voids[0]);
+      const empty = {
+        x: Math.floor((hole.x + hole.width / 2) / 5),
+        y: Math.floor((hole.y + hole.height / 2) / 5),
+      };
+      return { empty, indoor: getFloorGrid(floor).firstCell };
+    });
+    await mobile.click("#floorPaintMode");
+    assert.equal(await mobile.locator("#floorGrid").isVisible(), true);
+    await clickCell(mobile, { x: 0, y: 0 }, true);
+    assert.match(
+      await mobile.locator("#floorPaintStatus").textContent(),
+      /실내 칸/,
+    );
+    await clickCell(mobile, sample.empty, true);
+    assert.match(
+      await mobile.locator("#floorPaintStatus").textContent(),
+      /실내 칸/,
+    );
+    assert.deepEqual(await snapshot(mobile), []);
+    await mobile.click("#floorZoomIn");
+    await mobile.click("#floorZoomIn");
+    await clickCell(mobile, sample.indoor, true);
+    assert.equal((await snapshot(mobile)).length, 1);
+    assert.ok(
+      await mobile.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
       ),
-      true,
     );
-    await tab.waitForFunction(
-      () => document.getElementById("floorRoomGame").dataset.claimed === "4",
-    );
-    assert.match(
-      await tab
-        .locator('.floor-room-row[data-room-id="' + sample.room + '"]')
-        .textContent(),
-      /0.25%/,
-    );
-    assert.match(
-      await tab
-        .locator('[data-room-label="' + sample.room + '"]')
-        .textContent(),
-      /0.25%/,
-    );
-    await tab.close();
+    await mobile.screenshot({
+      path: path.join(__dirname, "artifacts/floor-paint-mobile.png"),
+      fullPage: true,
+    });
     console.log(
-      "PASS same-origin sequential tab updates, shared cooldown, no stale snapshot overwrite, open floor summary refresh",
+      "PASS touch painting, blocked courtyard and outside cells, and mobile layout",
     );
-
-    await page.goto(base + "/floor.html?" + query);
-    for (const width of [1440, 768, 390, 320]) {
-      await page.setViewportSize({ width, height: 1000 });
-      assert.equal(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth > innerWidth + 1,
-        ),
-        false,
-      );
-      await page.screenshot({
-        path: path.join(root, "tests/artifacts/merge-floor-" + width + ".png"),
-        fullPage: true,
-      });
-      await page.goto(base + "/ranking.html");
-      await page
-        .locator("#rankingRoomGame details")
-        .first()
-        .locator("summary")
-        .click();
-      assert.equal(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth > innerWidth + 1,
-        ),
-        false,
-      );
-      await page.screenshot({
-        path: path.join(
-          root,
-          "tests/artifacts/merge-ranking-" + width + ".png",
-        ),
-        fullPage: true,
-      });
-      await page.goto(base + "/floor.html?" + query);
-    }
-    await page.evaluate(() =>
-      localStorage.setItem("splaceRoom:room-v1:info-1-101", "{bad"),
-    );
-    await page.goto(base + "/ranking.html");
-    assert.match(
-      await page.locator("#rankingRoomGame").textContent(),
-      /자료 1개를 읽을 수 없어/,
-    );
-    assert.equal(
-      await page.evaluate(() =>
-        localStorage.getItem("splaceRoom:room-v1:info-1-101"),
-      ),
-      "{bad",
-    );
-
-    // file://로 여는 기존 배포 방식도 새 편집 화면에서 확인합니다.
-    const filePage = await browser.newPage();
-    filePage.on("pageerror", (error) => errors.push(error.message));
-    const fileRoom =
-      pathToFileURL(path.join(root, "room.html")).href + "?" + query;
-    await filePage.goto(fileRoom);
-    await filePage.waitForURL("**/login.html?next=**");
-    await filePage.fill("#studentId", "20268888");
-    await filePage.selectOption("#department", "computer");
-    await filePage.click("#loginButton");
-    await filePage.waitForURL(fileRoom);
-    assert.equal(
-      await filePage.evaluate(() =>
-        SPLACE_ROOM_CONTEXT.submitPixel(0, 0, "#FFFFFF"),
-      ),
-      true,
-    );
-    await filePage.click("#backToFloor");
-    await filePage.waitForFunction(() => !!window.SPLACE_FLOOR_CONTEXT);
-    assert.equal(
-      await filePage.locator("#floorRoomGame").getAttribute("data-claimed"),
-      "1",
-    );
-    await filePage.close();
     assert.deepEqual(errors, []);
-    console.log(
-      "PASS merged panels at 1440/768/390/320px, corrupted data notice without deletion, direct file login/save/return, no runtime or asset errors",
-    );
   } finally {
     if (browser) await browser.close();
     server.kill();

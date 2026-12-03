@@ -1,5 +1,5 @@
-document.addEventListener("DOMContentLoaded", function () {
-  if (!requireLogin()) return;
+document.addEventListener("DOMContentLoaded", async function () {
+  if (!(await requireLogin())) return;
   var user = getLoginUser();
   var selectedBuilding = getRequestedBuilding();
   var search = document.getElementById("buildingSearch");
@@ -10,7 +10,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function updateSelectedRegion(building) {
     selectedBuilding = building;
-    renderRoomGameSummary("campusRoomGame", building ? building.id : null);
+    renderFloorGameSummary("campusFloorGame", building ? building.id : null);
     var stats = getCanvasStats(building ? building.id : null);
     var winner = getWinner(stats.occupancy);
     document.getElementById("selectedRegionName").textContent = building

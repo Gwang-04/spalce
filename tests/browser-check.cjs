@@ -12,10 +12,14 @@ const artifacts = path.join(__dirname, "artifacts");
 fs.mkdirSync(artifacts, { recursive: true });
 
 async function startServer() {
-  const child = spawn(process.execPath, [path.join(root, "tools/serve.js")], {
-    env: { ...process.env, PORT: "0" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const child = spawn(
+    process.execPath,
+    [path.join(root, "tools/serve.js"), "--demo"],
+    {
+      env: { ...process.env, PORT: "0" },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   const base = await new Promise(function (resolve, reject) {
     child.stdout.on("data", function (data) {
       const match = data.toString().match(/http:\/\/127\.0\.0\.1:\d+/);
@@ -136,9 +140,15 @@ async function screenshot(page, name) {
       const preview = document.getElementById("campusPixelPreview");
       const context = preview.getContext("2d");
       const pixels = getPixelSnapshot();
+      const rgba = context.getImageData(
+        0,
+        0,
+        preview.width,
+        preview.height,
+      ).data;
       let colored = 0;
       for (const pixel of pixels)
-        if (context.getImageData(pixel.x, pixel.y, 1, 1).data[3] === 255)
+        if (rgba[(pixel.y * preview.width + pixel.x) * 4 + 3] === 255)
           colored++;
       return {
         colored,
@@ -148,8 +158,8 @@ async function screenshot(page, name) {
         imageWidth: document.getElementById("campusMapImage").naturalWidth,
       };
     });
-    assert.equal(rendered.width, 304);
-    assert.equal(rendered.height, 238);
+    assert.equal(rendered.width, 1216);
+    assert.equal(rendered.height, 952);
     assert.equal(rendered.imageWidth, 3040);
     assert.equal(rendered.colored, original.length);
     assert.equal(rendered.valid, true);
@@ -199,7 +209,7 @@ async function screenshot(page, name) {
         difference: getCanvasStats("common").claimed,
       };
     });
-    assert.equal(aggregation.campus.capacity, 304 * 238);
+    assert.equal(aggregation.campus.capacity, 1216 * 952);
     assert.equal(aggregation.campus.claimed, original.length);
     assert.equal(
       aggregation.campus.claimed + aggregation.campus.unclaimed,
@@ -305,9 +315,9 @@ async function screenshot(page, name) {
       };
     });
     assert.equal(mapContext.id, "soongsil-campus");
-    assert.equal(mapContext.columns, 304);
-    assert.equal(mapContext.rows, 238);
-    assert.equal(mapContext.version, "flat-campus-v2");
+    assert.equal(mapContext.columns, 1216);
+    assert.equal(mapContext.rows, 952);
+    assert.equal(mapContext.version, "flat-campus-v3");
     assert.equal(mapContext.department, "ai");
     assert.ok(mapContext.selection);
     assert.equal(mapContext.noRoom && mapContext.noFloor, true);
@@ -321,7 +331,7 @@ async function screenshot(page, name) {
         .locator('.map-focus-button[data-building-id="' + id + '"]')
         .click();
       assert.equal(await page.locator("#mapZoomLevel").textContent(), "300%");
-      assert.equal(await page.locator("#mapGrid").isVisible(), true);
+      assert.equal(await page.locator("#mapGrid").isVisible(), false);
       assert.equal(
         await page
           .locator('.building-marker[aria-pressed="true"]')
@@ -433,37 +443,36 @@ async function screenshot(page, name) {
       "info",
     );
     await screenshot(page, "ranking-desktop");
-    // 사용자가 겪은 경로: 예전 pixel.html에서 실제 호실 편집까지 이동합니다.
+    // 캠퍼스 편집에서 층 도면으로 들어가 그 자리에서 색칠합니다.
     await page.goto(base + "/building.html?building=info");
     assert.equal(
       await page.locator("#buildingCanvasLink").getAttribute("href"),
       "floor.html?building=info&floor=1",
     );
     await page.goto(base + "/pixel.html?building=info");
-    await page.click("#openRoomEditor");
+    await page.click("#openFloorEditor");
     await page.waitForURL("**/floor.html?building=info&floor=1");
-    await page.locator('.floor-room-row[data-room-id="info-1-101"]').click();
-    await page.click("#enterRoomCanvas");
-    await page.waitForFunction(() => !!window.SPLACE_ROOM_CONTEXT);
-    assert.equal(await page.locator("#roomPalette button").count(), 16);
-    await page.locator("#roomViewport").focus();
+    await page.waitForFunction(() => !!window.SPLACE_FLOOR_CONTEXT);
+    assert.equal(await page.locator("#floorPalette button").count(), 16);
+    await page.click("#floorPaintMode");
+    await page.locator("#floorViewport").focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
     assert.equal(
-      await page.evaluate(() => SPLACE_ROOM_CONTEXT.getPixels().length),
+      await page.evaluate(() => SPLACE_FLOOR_CONTEXT.getSnapshot().length),
       1,
     );
     await page.goto(base + "/pixel.html?building=info&floor=1&room=info-1-101");
     assert.equal(
-      await page.locator("#openRoomEditor").getAttribute("href"),
-      "room.html?building=info&floor=1&room=info-1-101",
+      await page.locator("#openFloorEditor").getAttribute("href"),
+      "floor.html?building=info&floor=1&room=info-1-101",
     );
     console.log(
-      "PASS primary paint links and legacy read-only page → floor → room → actual painting",
+      "PASS campus and building links open direct floor painting, including previous room address parameters",
     );
     await page.goto(base + "/pixel.html?building=info&floor=2&room=201");
     assert.equal(
-      await page.locator("#openRoomEditor").getAttribute("href"),
+      await page.locator("#openFloorEditor").getAttribute("href"),
       "floor.html?building=info&floor=2",
     );
     assert.equal(await page.locator("#pageNotice").isVisible(), true);
@@ -502,7 +511,7 @@ async function screenshot(page, name) {
       const invalidCases = [
         null,
         [{ x: -1, y: 0, color: "#ffffff", departmentId: "ai" }],
-        [{ x: 304, y: 0, color: "#ffffff", departmentId: "ai" }],
+        [{ x: 1216, y: 0, color: "#ffffff", departmentId: "ai" }],
         [{ x: 0.5, y: 0, color: "#ffffff", departmentId: "ai" }],
         [{ x: 0, y: 0, color: "red", departmentId: "ai" }],
         [{ x: 0, y: 0, color: "#ffffff", departmentId: "unknown" }],

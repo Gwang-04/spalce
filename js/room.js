@@ -1,6 +1,6 @@
-document.addEventListener("DOMContentLoaded", function () {
+document.addEventListener("DOMContentLoaded", async function () {
   "use strict";
-  if (!requireLogin()) return;
+  if (!(await requireLogin())) return;
   var buildingId = getQueryParam("building"),
     floorId = getQueryParam("floor"),
     roomId = getQueryParam("room");
@@ -40,21 +40,30 @@ document.addEventListener("DOMContentLoaded", function () {
     state = createRoomState(roomId, config);
   var local = createRoomLocalAdapter(roomId, config),
     remoteSubmit = null;
+  var remoteMode = window.SPLACE_FIREBASE_ENABLED;
+  var cooldownMs = remoteMode
+    ? window.SPLACE_FIREBASE.cooldownMs
+    : config.cooldownMs;
+  var remoteConnected = false;
   var user = getLoginUser(),
     deadline = 0,
     pending = false;
   var cooldownKey = "splaceRoomCooldown:" + user.studentId;
-  var savedDeadline = Number(readSavedText(cooldownKey));
-  if (Number.isFinite(savedDeadline))
-    deadline = Math.min(savedDeadline, Date.now() + config.cooldownMs);
-  try {
-    var saved = local.load();
-    if (saved !== null && !state.replaceSnapshot(saved))
-      throw new Error("invalid snapshot");
-  } catch (error) {
-    showNotice(
-      "저장된 호실 자료를 불러오지 못했습니다. 빈 캔버스로 시작하며 다음 입력부터 새로 저장합니다.",
-    );
+  if (remoteMode) {
+    $("roomConnection").textContent = "Firebase 데이터 연결 중…";
+  } else {
+    var savedDeadline = Number(readSavedText(cooldownKey));
+    if (Number.isFinite(savedDeadline))
+      deadline = Math.min(savedDeadline, Date.now() + cooldownMs);
+    try {
+      var saved = local.load();
+      if (saved !== null && !state.replaceSnapshot(saved))
+        throw new Error("invalid snapshot");
+    } catch (error) {
+      showNotice(
+        "저장된 호실 자료를 불러오지 못했습니다. 빈 캔버스로 시작하며 다음 입력부터 새로 저장합니다.",
+      );
+    }
   }
   $("roomDepartment").textContent = user.departmentName;
   $("roomSize").textContent =
@@ -116,7 +125,7 @@ document.addEventListener("DOMContentLoaded", function () {
       : remaining
         ? (remaining / 1000).toFixed(1) + "초 후 다시 색칠"
         : "색칠할 준비 완료";
-    $("roomProgress").value = 1 - remaining / config.cooldownMs;
+    $("roomProgress").value = 1 - remaining / cooldownMs;
   }
   function changed() {
     draw();
@@ -145,12 +154,16 @@ document.addEventListener("DOMContentLoaded", function () {
       feedback("로그인 정보가 변경되었습니다. 페이지를 새로고침해 주세요.");
       return false;
     }
+    if (remoteMode && (!remoteSubmit || !remoteConnected)) {
+      feedback("Firebase 연결이 완료될 때까지 기다려 주세요.");
+      return false;
+    }
     // 다른 탭에서 먼저 찍었을 때도 같은 학번의 대기 시간을 확인합니다.
-    var latestDeadline = Number(readSavedText(cooldownKey));
-    if (Number.isFinite(latestDeadline)) {
+    var latestDeadline = remoteMode ? NaN : Number(readSavedText(cooldownKey));
+    if (!remoteMode && Number.isFinite(latestDeadline)) {
       deadline = Math.max(
         deadline,
-        Math.min(latestDeadline, Date.now() + config.cooldownMs),
+        Math.min(latestDeadline, Date.now() + cooldownMs),
       );
     }
     if (pending || Date.now() < deadline) {
@@ -178,7 +191,7 @@ document.addEventListener("DOMContentLoaded", function () {
           !state.validate(accepted)
         )
           throw new Error("rejected");
-        applyPixel(accepted);
+        if (!remoteMode) applyPixel(accepted);
       } else {
         var next = createRoomState(roomId, config);
         next.replaceSnapshot(state.getSnapshot());
@@ -193,15 +206,22 @@ document.addEventListener("DOMContentLoaded", function () {
         local.save(next.getSnapshot()); // 저장 성공 후에만 화면과 쿨타임 반영
         replaceSnapshot(next.getSnapshot());
       }
-      deadline = Date.now() + config.cooldownMs;
-      try {
-        localStorage.setItem(cooldownKey, String(deadline));
-      } catch (error) {
-        /* 서버 모드에서는 로컬 저장이 필수가 아닙니다. */
+      deadline = Date.now() + cooldownMs;
+      if (!remoteMode) {
+        try {
+          localStorage.setItem(cooldownKey, String(deadline));
+        } catch (error) {
+          // 로컬 데모에서는 픽셀 저장과 쿨타임 저장을 별도로 유지합니다.
+        }
       }
       feedback("(" + x + ", " + y + ") 픽셀을 칠했습니다.");
       return true;
     } catch (error) {
+      if (error.code === "splace/cooldown") {
+        deadline = Date.now() + error.remainingMs;
+        feedback(error.message);
+        return false;
+      }
       feedback(
         "입력을 저장하지 못했습니다. 저장 설정이나 서버 연결을 확인한 뒤 다시 시도해 주세요.",
       );
@@ -476,7 +496,7 @@ document.addEventListener("DOMContentLoaded", function () {
     getSnapshot: function () {
       return state.getSnapshot();
     },
-    // 1회 연결. 로컬 자료를 제거하고 서버 스냅샷으로 시작합니다. 실패 시 현재 상태 유지.
+    // 1회 연결. 유효한 원격 스냅샷으로 시작하고 로컬 저장을 중지합니다.
     connectRemote: function (submit, snapshot) {
       if (
         pending ||
@@ -486,15 +506,18 @@ document.addEventListener("DOMContentLoaded", function () {
       )
         return false;
       remoteSubmit = submit;
-      $("roomConnection").textContent =
-        "외부 어댑터 연결 · 연결 상태와 동기화는 어댑터에서 관리합니다.";
-      $("roomStatsSource").textContent = "현재 호실에 적용된 외부 데이터 기준";
+      $("roomConnection").textContent = remoteMode
+        ? "Firebase 연결 확인 중…"
+        : "외부 어댑터 연결 · 연결 상태와 동기화는 어댑터에서 관리합니다.";
+      $("roomStatsSource").textContent = remoteMode
+        ? "Firestore에 저장된 호실 픽셀 기준"
+        : "현재 호실에 적용된 외부 데이터 기준";
       changed();
       return true;
     },
   };
   function refreshLocalState() {
-    if (remoteSubmit || pending) return;
+    if (remoteMode || remoteSubmit || pending) return;
     try {
       var saved = local.load();
       var empty = createRoomState(roomId, config).getSnapshot();
@@ -510,7 +533,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (Number.isFinite(nextDeadline))
       deadline = Math.max(
         deadline,
-        Math.min(nextDeadline, Date.now() + config.cooldownMs),
+        Math.min(nextDeadline, Date.now() + cooldownMs),
       );
     tick();
   }
@@ -525,6 +548,55 @@ document.addEventListener("DOMContentLoaded", function () {
   window.addEventListener("pageshow", function (event) {
     if (event.persisted) refreshLocalState();
   });
+  if (remoteMode) {
+    getFirebaseClient()
+      .then(async function (client) {
+        var location = {
+          buildingId: buildingId,
+          floorId: floorId,
+          roomId: roomId,
+        };
+        var loaded = await Promise.all([
+          client.loadRoomSnapshot(location, config),
+          client.getCooldownRemaining(),
+        ]);
+        if (!replaceSnapshot(loaded[0]))
+          throw new Error("Firestore 스냅샷을 적용하지 못했습니다.");
+        deadline = Date.now() + loaded[1];
+        tick();
+        if (
+          !window.SPLACE_ROOM_CONTEXT.connectRemote(function (attempt) {
+            return client.submitRoomPixel(location, config, attempt);
+          }, loaded[0])
+        )
+          throw new Error("Firebase 원격 저장소를 연결하지 못했습니다.");
+        client.watchWhilePageOpen(function () {
+          remoteConnected = false;
+          $("roomConnection").textContent = "Firebase 연결 확인 중…";
+          return client.subscribeRoomPixels(
+            location,
+            config,
+            function (snapshot, online) {
+              remoteConnected = online;
+              $("roomConnection").textContent = online
+                ? "Firebase 연결됨 · 픽셀 변경이 실시간으로 공유됩니다."
+                : "Firebase 연결 확인 중…";
+              if (online && !replaceSnapshot(snapshot))
+                feedback("Firebase에서 받은 픽셀 자료를 적용하지 못했습니다.");
+            },
+            function () {
+              remoteConnected = false;
+              $("roomConnection").textContent = "Firebase 실시간 연결 오류";
+              feedback("Firebase 연결을 확인한 뒤 다시 열어 주세요.");
+            },
+          );
+        });
+      })
+      .catch(function (error) {
+        $("roomConnection").textContent = "Firebase 연결 실패";
+        feedback("Firebase 자료를 불러오지 못했습니다: " + error.message);
+      });
+  }
   updatePalette();
   resize();
   renderStats();

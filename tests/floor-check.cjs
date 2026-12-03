@@ -33,6 +33,9 @@ const floorUrl = url("floor.html") + "?building=info&floor=1";
     assert.equal(await page.locator(".floor-room-control").count(), 9);
     assert.equal(await page.locator(".floor-facility").count(), 10);
     assert.equal(await page.locator(".floor-pending").count(), 2);
+    await page.locator('#floorPalette [data-color="#EF4444"]').click();
+    await clickPlanPoint(802.5, 162.5);
+    await page.click('[data-floor-mode="ownership"]');
 
     const geometry = await page.evaluate(function () {
       const floor = getSpaceFloor("info", "1");
@@ -52,8 +55,10 @@ const floorUrl = url("floor.html") + "?building=info&floor=1";
       const capacities = {};
       let overlaps = 0;
       let outside = 0;
+      let interior = 0;
       for (let y = 2.5; y < 900; y += 5) {
         for (let x = 2.5; x < 1000; x += 5) {
+          if (context.isPointInPath(shell, x, y)) interior++;
           const owners = roomPaths.filter((room) =>
             context.isPointInPath(room.path, x, y),
           );
@@ -95,6 +100,7 @@ const floorUrl = url("floor.html") + "?building=info&floor=1";
         unique: new Set(keys).size === keys.length,
         total: stats,
         sum: Object.values(capacities).reduce((a, b) => a + b, 0),
+        interior,
         painted,
         roomCount: roomPaths.length,
         excludedNotch: context.isPointInPath(roomPaths[0].path, 930, 120),
@@ -108,12 +114,22 @@ const floorUrl = url("floor.html") + "?building=info&floor=1";
     assert.equal(geometry.excludedBevel, false);
     assert.equal(geometry.pixelsValid, true);
     assert.equal(geometry.unique, true);
-    assert.ok(geometry.painted > 1000);
-    assert.equal(geometry.sum, geometry.total.capacity);
-    assert.equal(geometry.total.capacity, 9296);
-    assert.equal(geometry.total.claimed, 581);
+    assert.equal(geometry.painted, 25);
+    assert.equal(geometry.sum, 9296);
+    assert.equal(geometry.total.capacity, geometry.interior);
+    assert.ok(geometry.total.capacity > geometry.sum);
+    assert.equal(geometry.total.claimed, 1);
+    for (const [id, capacity] of Object.entries(geometry.capacities)) {
+      assert.equal(
+        await page.evaluate(
+          (room) => SPLACE_FLOOR_CONTEXT.getStats(room).capacity,
+          id,
+        ),
+        capacity,
+      );
+    }
     console.log(
-      "PASS polygon masks, excluded annex/bevel/facilities, nonblank canvas, and room/floor count conservation",
+      "PASS room polygons, floor interior capacity and a saved floor pixel drawn at the correct position",
     );
 
     async function clickPlanPoint(x, y) {

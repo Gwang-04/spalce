@@ -1,5 +1,9 @@
 // 지도 표시·좌표 변환·탐색을 담당합니다. 색칠과 저장은 campus-editor/state.js가 담당합니다.
 function mountCampusMap(options) {
+  var mapSize = SPLACE_DATA.canvas.columns + " × " + SPLACE_DATA.canvas.rows;
+  document.querySelectorAll("[data-campus-size]").forEach(function (label) {
+    label.textContent = mapSize;
+  });
   document.querySelector(".map-display-controls").innerHTML = `
             <div class="segmented" aria-label="지도 레이어">
               <button type="button" data-map-mode="art" aria-pressed="true">
@@ -63,7 +67,7 @@ function mountCampusMap(options) {
     '<img id="campusMapImage" class="campus-map-image" src="' +
     SPLACE_DATA.campusMap.image +
     '" width="1520" height="1190" alt="숭실대학교 전체 캠퍼스와 숭실대입구역 주변의 건물 윤곽, 길, 녹지가 표시된 평면 지도" draggable="false">' +
-    '<div id="pixelCanvasMount" class="pixel-layer-mount"><canvas id="campusPixelPreview" role="img" aria-label="모의 데이터의 읽기 전용 픽셀 작품"></canvas></div>' +
+    '<div id="pixelCanvasMount" class="pixel-layer-mount"><canvas id="campusPixelPreview" role="img" aria-label="캠퍼스 지도 픽셀 작품"></canvas></div>' +
     '<div id="mapLabelLayer" class="map-label-layer"></div>' +
     '<div id="territoryLayer" class="territory-layer"></div><div id="mapGrid" class="map-grid" hidden></div>' +
     '<div id="pixelCursor" class="pixel-cursor" hidden></div></div></div>' +
@@ -76,7 +80,9 @@ function mountCampusMap(options) {
     '<button id="mapFullscreen" class="map-tool" type="button" aria-label="지도 전체 화면" title="전체 화면" aria-pressed="false"><img src="assets/icons/maximize.svg" alt=""></button></div>' +
     '<span class="map-north" aria-label="위쪽이 북쪽">N ↑</span>' +
     '<div class="map-scale"><span id="mapScaleBar"></span><span id="mapScaleText"></span></div>' +
-    '<span id="mapPosition" class="map-corner-label">304 × 238 PIXELS</span>' +
+    '<span id="mapPosition" class="map-corner-label">' +
+    mapSize +
+    " PIXELS</span>" +
     '<a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>';
 
   var viewport = document.getElementById("mapViewport");
@@ -98,6 +104,11 @@ function mountCampusMap(options) {
   var mode =
     saved.mode === "ownership" || saved.mode === "map" ? saved.mode : "art";
   var zoom = 1;
+  var zoomLevels = [
+    1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 16, 20, 24, 28, 32,
+  ];
+  var maxZoom = zoomLevels[zoomLevels.length - 1];
+  var gridMinCellSize = 6;
   var selectedBuilding = null;
   var selectedPixel = null;
   var editorReady = false;
@@ -227,7 +238,10 @@ function mountCampusMap(options) {
       button.style.left =
         ((territory.x + territory.width / 2) / canvas.width) * 100 + "%";
       button.style.top =
-        (Math.max(0, territory.y - 4) / canvas.height) * 100 + "%";
+        (Math.max(0, territory.y - 4 * SPLACE_CAMPUS_SUBDIVISION) /
+          canvas.height) *
+          100 +
+        "%";
       button.style.setProperty("--winner-color", color);
       button.setAttribute("data-building-id", building.id);
       var isSelected =
@@ -450,19 +464,21 @@ function mountCampusMap(options) {
     }
   }
   function updateMapDetails() {
-    var cellSize = scene.getBoundingClientRect().width / canvas.width;
+    var sceneWidth = scene.getBoundingClientRect().width;
     grid.hidden =
-      gridMode.value === "off" || (gridMode.value === "auto" && cellSize < 6);
+      gridMode.value === "off" ||
+      (gridMode.value === "auto" &&
+        sceneWidth / canvas.width < gridMinCellSize);
     var bounds = SPLACE_DATA.campusMap.bounds;
     var meters =
       (bounds.east - bounds.west) *
       111320 *
       Math.cos((((bounds.north + bounds.south) / 2) * Math.PI) / 180);
-    var pixelsPerMeter = scene.getBoundingClientRect().width / meters;
-    var distance = 100;
-    if (distance * pixelsPerMeter > 110) distance = 50;
-    if (distance * pixelsPerMeter > 110) distance = 20;
-    if (distance * pixelsPerMeter > 110) distance = 10;
+    var pixelsPerMeter = sceneWidth / meters;
+    var distance =
+      [100, 50, 20, 10, 5, 2, 1].find(function (length) {
+        return length * pixelsPerMeter <= 110;
+      }) || 1;
     document.getElementById("mapScaleBar").style.width =
       distance * pixelsPerMeter + "px";
     document.getElementById("mapScaleText").textContent =
@@ -477,16 +493,27 @@ function mountCampusMap(options) {
     };
     var centerX = (viewport.scrollLeft + anchor.x) / scene.offsetWidth;
     var centerY = (viewport.scrollTop + anchor.y) / scene.offsetHeight;
-    zoom = Math.max(1, Math.min(8, nextZoom));
+    zoom = Math.max(1, Math.min(maxZoom, nextZoom));
     scene.style.width = zoom * 100 + "%";
     viewport.scrollLeft = centerX * scene.offsetWidth - anchor.x;
     viewport.scrollTop = centerY * scene.offsetHeight - anchor.y;
     viewport.classList.toggle("is-zoomed", zoom > 1);
     document.getElementById("mapZoomLevel").textContent =
       Math.round(zoom * 100) + "%";
-    document.getElementById("mapZoomIn").disabled = zoom === 8;
+    document.getElementById("mapZoomIn").disabled = zoom === maxZoom;
     document.getElementById("mapZoomOut").disabled = zoom === 1;
     updateMapDetails();
+  }
+  function changeZoom(direction, anchor) {
+    var index = zoomLevels.findIndex(function (level) {
+      return direction > 0 ? level > zoom : level >= zoom;
+    });
+    if (direction < 0) index = Math.max(0, index - 1);
+    if (index >= 0) setZoom(zoomLevels[index], anchor);
+  }
+  function getPaintZoom() {
+    // 확대 직후 한 칸이 약 8 CSS 픽셀로 보이게 합니다.
+    return Math.max(zoom, Math.ceil((8 * canvas.width) / viewport.clientWidth));
   }
   function focusBuilding(building, scrollToMap) {
     if (!building) return;
@@ -532,7 +559,7 @@ function mountCampusMap(options) {
     document.getElementById("mapPosition").textContent =
       "X " + pixel.x + " · Y " + pixel.y;
     if (center) {
-      setZoom(6);
+      setZoom(getPaintZoom());
       viewport.scrollLeft =
         ((pixel.x + 0.5) / canvas.width) * scene.offsetWidth -
         viewport.clientWidth / 2;
@@ -560,7 +587,7 @@ function mountCampusMap(options) {
       buildingId: null,
     });
     renderTerritories();
-    document.getElementById("mapPosition").textContent = "304 × 238 PIXELS";
+    document.getElementById("mapPosition").textContent = mapSize + " PIXELS";
     window.SPLACE_MAP_CONTEXT.selectedPixel = null;
     if (options.onBuildingSelect) options.onBuildingSelect(null);
     if (options.onPixelSelect) options.onPixelSelect(null);
@@ -570,10 +597,10 @@ function mountCampusMap(options) {
   }
 
   document.getElementById("mapZoomIn").addEventListener("click", function () {
-    setZoom(zoom + 0.5);
+    changeZoom(1);
   });
   document.getElementById("mapZoomOut").addEventListener("click", function () {
-    setZoom(zoom - 0.5);
+    changeZoom(-1);
   });
   document.getElementById("mapReset").addEventListener("click", resetView);
   function applyDisplayPreferences() {
@@ -597,7 +624,7 @@ function mountCampusMap(options) {
       if (event.ctrlKey || editorReady) return;
       event.preventDefault();
       var rect = viewport.getBoundingClientRect();
-      setZoom(zoom + (event.deltaY < 0 ? 0.5 : -0.5), {
+      changeZoom(event.deltaY < 0 ? 1 : -1, {
         x: event.clientX - rect.left,
         y: event.clientY - rect.top,
       });
@@ -674,8 +701,8 @@ function mountCampusMap(options) {
         return;
       }
     }
-    if (event.key === "+" || event.key === "=") setZoom(zoom + 0.5);
-    else if (event.key === "-") setZoom(zoom - 0.5);
+    if (event.key === "+" || event.key === "=") changeZoom(1);
+    else if (event.key === "-") changeZoom(-1);
     else if (event.key === "Home") resetView();
     else if (event.key === "ArrowLeft") viewport.scrollLeft -= 60;
     else if (event.key === "ArrowRight") viewport.scrollLeft += 60;
@@ -733,8 +760,22 @@ function mountCampusMap(options) {
       ((event.clientY - rect.top) / rect.height) * canvas.height,
     );
     if (x >= 0 && x < canvas.width && y >= 0 && y < canvas.height) {
-      selectPixel({ x: x, y: y });
-      if (painting && paintHandler) paintHandler({ x: x, y: y });
+      var pixel = { x: x, y: y };
+      if (
+        painting &&
+        zoom < maxZoom &&
+        rect.width / canvas.width < gridMinCellSize
+      ) {
+        var view = viewport.getBoundingClientRect();
+        setZoom(getPaintZoom(), {
+          x: event.clientX - view.left,
+          y: event.clientY - view.top,
+        });
+        selectPixel(pixel);
+        return;
+      }
+      selectPixel(pixel);
+      if (painting && paintHandler) paintHandler(pixel);
     }
   });
 

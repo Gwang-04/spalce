@@ -1,6 +1,6 @@
-// 구조도 표시와 호실 선택만 담당합니다. 픽셀 입력은 팀원 모듈의 영역입니다.
-document.addEventListener("DOMContentLoaded", function () {
-  if (!requireLogin()) return;
+// 층 구조도와 색칠 도구를 연결합니다. 저장과 실내 경계 판정은 floor-state.js에서 맡습니다.
+document.addEventListener("DOMContentLoaded", async function () {
+  if (!(await requireLogin())) return;
   var buildingId = getQueryParam("building") || "info";
   var entrance = getBuildingEntranceFloor(buildingId);
   var floorId = getQueryParam("floor") || (entrance ? entrance.id : "1");
@@ -29,7 +29,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   document.getElementById("floorTitle").textContent =
     building.name + " · " + floor.name;
-  document.title = building.name + " " + floor.name + " 구조도 | Splace";
+  document.title = building.name + " " + floor.name + " 도면 | Splace";
   renderBreadcrumbs([
     { name: "캠퍼스 지도", url: "index.html" },
     { name: building.name, url: back.href },
@@ -84,7 +84,27 @@ document.addEventListener("DOMContentLoaded", function () {
   var canvas = document.getElementById("floorPixels");
   var gridMode = document.getElementById("floorGridMode");
   var labelToggle = document.getElementById("floorShowLabels");
-  var preview = createFloorPreview(floor);
+  var geometry = getFloorGrid(floor);
+  var cellSize = SPLACE_FLOOR_CELL_SIZE;
+  var examplePixels = getFloorExamplePixels(floor);
+  var exampleNote = document.getElementById("floorExampleNote");
+  var studentId = getLoginUser().studentId;
+  var remoteClient = window.SPLACE_FIREBASE;
+  var remoteLocation = { buildingId: buildingId, floorId: floorId };
+  var remoteReady = false;
+  var pendingPaint = false;
+  var savedPaint = remoteClient
+    ? { pixels: [], deadline: 0, unreadable: false }
+    : loadFloorPaint(buildingId, floor, studentId);
+  var floorStats = getFloorPixelStats(geometry.capacity, savedPaint.pixels);
+  var roomStats = getFloorRoomStats(floor, savedPaint.pixels);
+  var paintPanel = document.getElementById("floorPaintPanel");
+  var palette = document.getElementById("floorPalette");
+  var status = document.getElementById("floorPaintStatus");
+  var cooldown = document.getElementById("floorPaintCooldown");
+  canvas.width = floor.layout.width;
+  canvas.height = floor.layout.height;
+  var paintContext = canvas.getContext("2d");
   var planFrame = document.getElementById("floorPlan");
   var ratio = floor.layout.width / floor.layout.height;
   planFrame.style.setProperty("--floor-ratio", ratio);
@@ -111,8 +131,6 @@ document.addEventListener("DOMContentLoaded", function () {
     stamp.style.top = floorId === "B1" ? "4%" : "6%";
     if (floorId === "B1") stamp.classList.add("floor-stamp-level-only");
   }
-  if (!preview.pixels.length)
-    document.getElementById("floorViewBadge").textContent = "도면 · 읽기 전용";
   document.getElementById("floorPendingLegend").hidden =
     !floor.unconfirmedRooms.length;
   document.getElementById("floorOpenSpaceLegend").hidden = !floor.rooms.some(
@@ -125,6 +143,9 @@ document.addEventListener("DOMContentLoaded", function () {
       ? "101-1은 두 공간에 같은 번호로 표시되어 선택 대상에서 제외했습니다. 층 숫자는 사진 가장자리에서 잘려 있어 100번대 호수를 기준으로 1층으로 분류했습니다."
       : floor.notes.join(" ");
   var selectedRoom = null;
+  var selectedCell = null;
+  var painting = false;
+  var color = SPLACE_PAINT_COLORS[11];
   var mode = "art";
   var zoom = 1;
   var drag = null;
@@ -175,33 +196,29 @@ document.addEventListener("DOMContentLoaded", function () {
     { d: "M-2,2L2,-2M0,8L8,0M6,10L10,6", stroke: "#d0d9c5", "stroke-width": 2 },
     pending,
   );
-  var shellLoops = [floor.layout.outline].concat(floor.layout.voids || []);
-  var shellPath = shellLoops
-    .map(function (loop) {
-      return "M" + pointsText(loop) + "Z";
-    })
-    .join(" ");
+  var shellPath = geometry.pathData;
   svgNode(
     "path",
     { d: shellPath, class: "floor-shell", "fill-rule": "evenodd" },
     base,
   );
   var hitDefs = svgNode("defs", {}, hits);
-  var clip = svgNode("clipPath", { id: "floorRoomClip" }, hitDefs);
+  var clip = svgNode("clipPath", { id: "floorInteriorClip" }, hitDefs);
+  svgNode("path", { d: shellPath, "clip-rule": "evenodd" }, clip);
   var gridPattern = svgNode(
     "pattern",
     {
       id: "floorGridPattern",
       patternUnits: "userSpaceOnUse",
-      width: 5,
-      height: 5,
+      width: cellSize,
+      height: cellSize,
     },
     hitDefs,
   );
   svgNode(
     "path",
     {
-      d: "M5,0H0V5",
+      d: "M" + cellSize + ",0H0V" + cellSize,
       fill: "none",
       stroke: "#708494",
       "stroke-opacity": 0.28,
@@ -216,7 +233,7 @@ document.addEventListener("DOMContentLoaded", function () {
       width: floor.layout.width,
       height: floor.layout.height,
       fill: "url(#floorGridPattern)",
-      "clip-path": "url(#floorRoomClip)",
+      "clip-path": "url(#floorInteriorClip)",
       "pointer-events": "none",
     },
     hits,
@@ -228,7 +245,6 @@ document.addEventListener("DOMContentLoaded", function () {
     var room = floor.rooms[r];
     var points = pointsText(getSpacePoints(room));
     svgNode("polygon", { points: points, class: "floor-room-fill" }, base);
-    svgNode("polygon", { points: points }, clip);
     var control = svgNode(
       "g",
       {
@@ -245,10 +261,11 @@ document.addEventListener("DOMContentLoaded", function () {
     var title = svgNode("title", {}, control);
     title.textContent = room.name;
     control.addEventListener("click", function () {
-      if (!suppressClick) selectRoom(this.getAttribute("data-room-id"));
+      if (!painting && !suppressClick)
+        selectRoom(this.getAttribute("data-room-id"));
     });
     control.addEventListener("keydown", function (event) {
-      if (event.key === "Enter" || event.key === " ") {
+      if (!painting && (event.key === "Enter" || event.key === " ")) {
         event.preventDefault();
         event.stopPropagation();
         selectRoom(this.getAttribute("data-room-id"));
@@ -279,6 +296,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var percent = document.createElement("span");
     row.append(rowNumber, owner, percent);
     row.addEventListener("click", function () {
+      if (painting) setFloorPaintMode(false);
       selectRoom(this.getAttribute("data-room-id"));
     });
     document.getElementById("floorRoomList").appendChild(row);
@@ -293,16 +311,14 @@ document.addEventListener("DOMContentLoaded", function () {
       row: row,
     });
   }
-  function refreshRoomGameLabels() {
-    var summary = getRoomGameSummary(buildingId, floorId);
-    var roomStats = {};
-    summary.groups.forEach(function (group) {
-      roomStats[group.roomId] = group.stats;
-    });
+  function refreshRoomLabels() {
     roomLabels.forEach(function (item) {
       var stats = roomStats[item.room.id];
       var winner = getWinner(stats.occupancy);
-      var percent = ((stats.claimed / stats.capacity) * 100).toFixed(2) + "%";
+      var percent =
+        (stats.capacity ? (stats.claimed / stats.capacity) * 100 : 0).toFixed(
+          2,
+        ) + "%";
       item.meta.textContent = stats.claimed ? percent : "미점령";
       item.percent.textContent = percent;
       item.ownerName.textContent = getWinnerName(winner, true);
@@ -313,12 +329,6 @@ document.addEventListener("DOMContentLoaded", function () {
         item.room.name + " · 저장된 픽셀 " + stats.claimed + "개";
     });
   }
-  refreshRoomGameLabels();
-  window.addEventListener("pageshow", refreshRoomGameLabels);
-  window.addEventListener("storage", function (event) {
-    if (event.key === null || event.key.indexOf("splaceRoom:") === 0)
-      refreshRoomGameLabels();
-  });
   for (var f = 0; f < floor.facilities.length; f++) {
     var facility = floor.facilities[f];
     var box = facility.bounds;
@@ -490,23 +500,20 @@ document.addEventListener("DOMContentLoaded", function () {
     svgNode("line", line, hits);
   });
 
-  function selectRoom(roomId, updateHistory) {
-    selectedRoom = roomId ? getSpaceRoom(buildingId, floorId, roomId) : null;
-    var controls = document.querySelectorAll("[data-room-id]");
-    for (var i = 0; i < controls.length; i++)
-      controls[i].setAttribute(
-        "aria-pressed",
-        selectedRoom &&
-          controls[i].getAttribute("data-room-id") === selectedRoom.id
-          ? "true"
-          : "false",
-      );
-    for (var j = 0; j < roomLabels.length; j++)
-      roomLabels[j].caption.classList.toggle(
-        "is-selected",
-        !!selectedRoom && roomLabels[j].room.id === selectedRoom.id,
-      );
-    var current = selectedRoom ? preview.stats[selectedRoom.id] : preview.total;
+  var cursor = svgNode(
+    "rect",
+    {
+      class: "floor-cell-cursor",
+      width: cellSize,
+      height: cellSize,
+      visibility: "hidden",
+      "aria-hidden": "true",
+    },
+    hits,
+  );
+
+  function renderSelectionStats() {
+    var current = selectedRoom ? roomStats[selectedRoom.id] : floorStats;
     document.getElementById("floorSelectionTitle").textContent = selectedRoom
       ? selectedRoom.name
       : floor.name + " 전체";
@@ -525,21 +532,25 @@ document.addEventListener("DOMContentLoaded", function () {
       .getElementById("floorSelectionOccupancy")
       .replaceChildren(createOccupancyBar(current));
     document.getElementById("clearRoomSelection").hidden = !selectedRoom;
-    var entryLink = document.getElementById("enterRoomCanvas");
-    entryLink.hidden = !selectedRoom;
-    document.getElementById("roomSelectionHint").hidden = !!selectedRoom;
-    if (selectedRoom) {
-      entryLink.href = makeRoomUrl(buildingId, floorId, selectedRoom.id);
-      entryLink.textContent = selectedRoom.name + " 픽셀 캔버스 입장";
-    } else {
-      entryLink.removeAttribute("href");
-    }
-    renderRoomGameSummary(
-      "floorRoomGame",
-      buildingId,
-      floorId,
-      selectedRoom ? selectedRoom.id : null,
-    );
+  }
+
+  function selectRoom(roomId, updateHistory) {
+    selectedRoom = roomId ? getSpaceRoom(buildingId, floorId, roomId) : null;
+    var controls = document.querySelectorAll("[data-room-id]");
+    for (var i = 0; i < controls.length; i++)
+      controls[i].setAttribute(
+        "aria-pressed",
+        selectedRoom &&
+          controls[i].getAttribute("data-room-id") === selectedRoom.id
+          ? "true"
+          : "false",
+      );
+    for (var j = 0; j < roomLabels.length; j++)
+      roomLabels[j].caption.classList.toggle(
+        "is-selected",
+        !!selectedRoom && roomLabels[j].room.id === selectedRoom.id,
+      );
+    renderSelectionStats();
     window.SPLACE_FLOOR_CONTEXT.selectedRoomId = selectedRoom
       ? selectedRoom.id
       : null;
@@ -561,20 +572,59 @@ document.addEventListener("DOMContentLoaded", function () {
       });
     }
   }
+  function drawPixels() {
+    paintContext.clearRect(0, 0, canvas.width, canvas.height);
+    var showArtwork = painting || mode === "art";
+    var showExamples = showArtwork && examplePixels.length > 0;
+    exampleNote.hidden = !showExamples;
+    if (!painting && mode === "plan") return;
+    paintContext.save();
+    paintContext.clip(geometry.path, "evenodd");
+    var pixels = showExamples
+      ? examplePixels.concat(savedPaint.pixels)
+      : savedPaint.pixels;
+    pixels.forEach(function (pixel) {
+      paintContext.fillStyle = showArtwork
+        ? pixel.color
+        : getDepartmentById(pixel.departmentId).color;
+      paintContext.fillRect(
+        pixel.x * cellSize,
+        pixel.y * cellSize,
+        cellSize,
+        cellSize,
+      );
+    });
+    paintContext.restore();
+  }
+  function refreshFloorPaint() {
+    if (!remoteClient)
+      savedPaint = loadFloorPaint(buildingId, floor, studentId);
+    floorStats = getFloorPixelStats(geometry.capacity, savedPaint.pixels);
+    roomStats = getFloorRoomStats(floor, savedPaint.pixels);
+    if (savedPaint.unreadable)
+      status.textContent = "저장한 층 픽셀을 읽을 수 없어요.";
+    refreshRoomLabels();
+    renderSelectionStats();
+    renderRanking("floorRanking", floorStats);
+    drawPixels();
+    updateCooldown();
+  }
   function updateView() {
-    preview.draw(canvas, mode);
+    drawPixels();
     labels.hidden = !labelToggle.checked;
     var buttons = document.querySelectorAll("[data-floor-mode]");
     for (var i = 0; i < buttons.length; i++)
       buttons[i].setAttribute(
         "aria-pressed",
-        buttons[i].getAttribute("data-floor-mode") === mode ? "true" : "false",
+        buttons[i].getAttribute("data-floor-mode") === (painting ? "art" : mode)
+          ? "true"
+          : "false",
       );
-    var cellPixels = scene.clientWidth / preview.columns;
-    grid.style.display =
-      gridMode.value === "off" || (gridMode.value === "auto" && cellPixels < 6)
-        ? "none"
-        : "";
+    var cellPixels = scene.clientWidth / geometry.columns;
+    var showGrid =
+      gridMode.value === "on" ||
+      (gridMode.value === "auto" && (painting || cellPixels >= 6));
+    grid.style.display = showGrid ? "" : "none";
     var shownCaptions = [];
     var scale = scene.clientWidth / floor.layout.width;
     for (var j = 0; j < roomLabels.length; j++) {
@@ -611,7 +661,7 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("floorZoomValue").textContent =
       Math.round(zoom * 100) + "%";
     document.getElementById("floorZoomOut").disabled = zoom <= 1;
-    document.getElementById("floorZoomIn").disabled = zoom >= 3;
+    document.getElementById("floorZoomIn").disabled = zoom >= 6;
     viewport.classList.toggle("is-zoomed", zoom > 1);
   }
   function saveView() {
@@ -622,6 +672,166 @@ document.addEventListener("DOMContentLoaded", function () {
     });
     updateView();
   }
+  function remainingTime() {
+    return Math.max(
+      0,
+      Math.min(SPLACE_FLOOR_COOLDOWN, savedPaint.deadline - Date.now()),
+    );
+  }
+  function updateCooldown() {
+    var remaining = remainingTime();
+    cooldown.textContent = remaining
+      ? (remaining / 1000).toFixed(1) + "초 후 색칠"
+      : "색칠 준비 완료";
+  }
+  function setFloorPaintMode(active) {
+    painting = active;
+    if (painting && selectedRoom) selectRoom(null);
+    paintPanel.classList.toggle("is-active", painting);
+    viewport.classList.toggle("is-floor-painting", painting);
+    document
+      .getElementById("floorBrowseMode")
+      .setAttribute("aria-pressed", String(!painting));
+    document
+      .getElementById("floorPaintMode")
+      .setAttribute("aria-pressed", String(painting));
+    hits.querySelectorAll(".floor-room-control").forEach(function (control) {
+      control.setAttribute("tabindex", painting ? "-1" : "0");
+    });
+    cursor.setAttribute(
+      "visibility",
+      painting && selectedCell ? "visible" : "hidden",
+    );
+    status.textContent = painting
+      ? "도면에서 색칠할 칸을 선택하세요."
+      : "호실을 선택하면 해당 구역의 점유율을 볼 수 있어요.";
+    updateView();
+  }
+  function updatePalette() {
+    palette.querySelectorAll("button").forEach(function (button) {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.color === color),
+      );
+    });
+  }
+  SPLACE_PAINT_COLORS.forEach(function (value) {
+    var button = createUIElement("button");
+    button.type = "button";
+    button.dataset.color = value;
+    button.style.backgroundColor = value;
+    button.title = value;
+    button.setAttribute("aria-label", value + " 색상");
+    button.addEventListener("click", function () {
+      color = value;
+      updatePalette();
+      setFloorPaintMode(true);
+    });
+    palette.appendChild(button);
+  });
+  document
+    .getElementById("floorBrowseMode")
+    .addEventListener("click", function () {
+      setFloorPaintMode(false);
+    });
+  document
+    .getElementById("floorPaintMode")
+    .addEventListener("click", function () {
+      setFloorPaintMode(true);
+    });
+  function selectCell(x, y) {
+    selectedCell = { x: x, y: y };
+    cursor.setAttribute("x", x * cellSize);
+    cursor.setAttribute("y", y * cellSize);
+    cursor.setAttribute("visibility", "visible");
+    status.textContent = "선택한 칸 · X " + x + " · Y " + y;
+  }
+  async function paintCell(x, y) {
+    var success = "X " + x + " · Y " + y + "에 색칠했어요.";
+    if (!remoteClient) {
+      var error = paintFloorPixel(buildingId, floor, x, y, color);
+      refreshFloorPaint();
+      status.textContent = error || success;
+      return;
+    }
+    if (!remoteReady) {
+      status.textContent = "Firebase 연결 상태를 확인해 주세요.";
+      return;
+    }
+    if (pendingPaint) {
+      status.textContent = "픽셀을 저장하고 있어요.";
+      return;
+    }
+    if (remainingTime()) {
+      status.textContent = "대기 시간이 끝나면 다시 색칠할 수 있어요.";
+      return;
+    }
+    pendingPaint = true;
+    status.textContent = "픽셀을 저장하고 있어요.";
+    try {
+      await remoteClient.submitFloorPixel(remoteLocation, floor, {
+        x: x,
+        y: y,
+        color: color,
+      });
+      savedPaint.deadline = Date.now() + SPLACE_FLOOR_COOLDOWN;
+      status.textContent = success;
+    } catch (error) {
+      if (error.code === "splace/cooldown") {
+        savedPaint.deadline = Date.now() + error.remainingMs;
+        status.textContent = error.message;
+      } else {
+        status.textContent =
+          "서버에 저장하지 못했어요. 연결과 입력 권한을 확인해 주세요.";
+      }
+    } finally {
+      pendingPaint = false;
+      updateCooldown();
+    }
+  }
+  viewport.addEventListener("click", function (event) {
+    if (!painting || suppressClick || !scene.contains(event.target)) return;
+    var rect = scene.getBoundingClientRect();
+    var x = Math.floor(
+      (((event.clientX - rect.left) / rect.width) * floor.layout.width) /
+        cellSize,
+    );
+    var y = Math.floor(
+      (((event.clientY - rect.top) / rect.height) * floor.layout.height) /
+        cellSize,
+    );
+    if (!isFloorCell(geometry, x, y)) {
+      status.textContent = "도면의 실내 칸을 선택해 주세요.";
+      return;
+    }
+    viewport.focus({ preventScroll: true });
+    selectCell(x, y);
+    paintCell(x, y);
+  });
+  var arrows = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+  };
+  function moveFloorCursor(direction) {
+    if (!selectedCell && geometry.firstCell) {
+      selectCell(geometry.firstCell.x, geometry.firstCell.y);
+    } else if (selectedCell) {
+      var x = selectedCell.x + direction[0];
+      var y = selectedCell.y + direction[1];
+      while (x >= 0 && y >= 0 && x < geometry.columns && y < geometry.rows) {
+        if (isFloorCell(geometry, x, y)) {
+          selectCell(x, y);
+          break;
+        }
+        x += direction[0];
+        y += direction[1];
+      }
+    }
+    if (selectedCell)
+      cursor.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   function setZoom(next, clientX, clientY) {
     var view = viewport.getBoundingClientRect();
     var rect = scene.getBoundingClientRect();
@@ -629,7 +839,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var anchorY = clientY === undefined ? view.height / 2 : clientY - view.top;
     var x = (viewport.scrollLeft + anchorX) / rect.width;
     var y = (viewport.scrollTop + anchorY) / rect.height;
-    zoom = Math.max(1, Math.min(3, next));
+    zoom = Math.max(1, Math.min(6, next));
     scene.style.width = zoom * 100 + "%";
     viewport.scrollLeft = x * scene.clientWidth - anchorX;
     viewport.scrollTop = y * scene.clientHeight - anchorY;
@@ -657,6 +867,7 @@ document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll("[data-floor-mode]").forEach(function (button) {
     button.addEventListener("click", function () {
       mode = this.getAttribute("data-floor-mode");
+      if (painting && mode !== "art") setFloorPaintMode(false);
       saveView();
     });
   });
@@ -674,6 +885,19 @@ document.addEventListener("DOMContentLoaded", function () {
     { passive: false },
   );
   viewport.addEventListener("keydown", function (event) {
+    if (painting && arrows[event.key]) {
+      event.preventDefault();
+      moveFloorCursor(arrows[event.key]);
+      return;
+    }
+    if (painting && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (!selectedCell && geometry.firstCell)
+        selectCell(geometry.firstCell.x, geometry.firstCell.y);
+      if (selectedCell) paintCell(selectedCell.x, selectedCell.y);
+      return;
+    }
     if (event.key === "+" || event.key === "=") {
       event.preventDefault();
       setZoom(zoom + 0.5);
@@ -688,7 +912,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
   viewport.addEventListener("mousedown", function (event) {
-    if (zoom === 1 || event.button !== 0) return;
+    if ((!painting && zoom === 1) || event.button !== 0) return;
     drag = {
       x: event.clientX,
       y: event.clientY,
@@ -716,26 +940,45 @@ document.addEventListener("DOMContentLoaded", function () {
     }, 0);
   });
   window.addEventListener("resize", updateView);
+  window.addEventListener("storage", function (event) {
+    if (!remoteClient && (event.key === null || event.key === SPLACE_FLOOR_KEY))
+      refreshFloorPaint();
+  });
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted && !remoteClient) refreshFloorPaint();
+  });
   window.SPLACE_FLOOR_CONTEXT = {
     buildingId: buildingId,
     floorId: floorId,
     layoutVersion: floor.layout.version,
     selectedRoomId: null,
-    readOnly: true,
+    readOnly: false,
+    columns: geometry.columns,
+    rows: geometry.rows,
+    cellSize: cellSize,
+    canPaint: function (x, y) {
+      return isFloorCell(geometry, x, y);
+    },
+    getRemainingMs: remainingTime,
     getSnapshot: function () {
-      return preview.pixels.map(function (pixel) {
+      var roomIndex = getFloorRoomIndex(floor);
+      return savedPaint.pixels.map(function (pixel) {
+        var room =
+          floor.rooms[
+            roomIndex.byCell[pixel.y * geometry.columns + pixel.x] - 1
+          ];
         return {
           x: pixel.x,
           y: pixel.y,
           color: pixel.color,
           departmentId: pixel.departmentId,
-          roomId: pixel.roomId,
+          roomId: room ? room.id : null,
         };
       });
     },
     getStats: function (roomId) {
       if (roomId && !getSpaceRoom(buildingId, floorId, roomId)) return null;
-      var result = roomId ? preview.stats[roomId] : preview.total;
+      var result = roomId ? roomStats[roomId] : floorStats;
       return result ? JSON.parse(JSON.stringify(result)) : null;
     },
   };
@@ -754,7 +997,52 @@ document.addEventListener("DOMContentLoaded", function () {
     requestedRoom = null;
   }
   selectRoom(requestedRoom, false);
-  renderRanking("floorRanking", preview.total);
+  if (savedPaint.unreadable)
+    status.textContent = "저장한 층 픽셀을 읽을 수 없어요.";
+  refreshRoomLabels();
+  renderRanking("floorRanking", floorStats);
   renderLegend("floorLegend");
+  updatePalette();
+  updateCooldown();
+  setInterval(updateCooldown, 150);
   updateView();
+  if (remoteClient) {
+    var connection = document.getElementById("floorConnection");
+    connection.hidden = false;
+    document.getElementById("floorStatsSource").textContent =
+      "Firestore에 저장된 층 픽셀 기준";
+    remoteClient.watchWhilePageOpen(function () {
+      remoteReady = false;
+      connection.textContent = "Firebase 연결 확인 중…";
+      remoteClient
+        .getCooldownRemaining()
+        .then(function (remaining) {
+          savedPaint.deadline = Math.max(
+            savedPaint.deadline,
+            Date.now() + remaining,
+          );
+          updateCooldown();
+        })
+        .catch(function () {
+          // 저장할 때 서버가 대기 시간을 다시 확인합니다.
+        });
+      return remoteClient.subscribeFloorPixels(
+        remoteLocation,
+        function (records, online) {
+          remoteReady = online;
+          connection.textContent = online
+            ? "실시간 공유 중"
+            : "Firebase 연결 확인 중…";
+          if (!online) return;
+          savedPaint.pixels = getRemoteFloorPixels(floor, records);
+          refreshFloorPaint();
+        },
+        function () {
+          remoteReady = false;
+          connection.textContent =
+            "Firebase 연결 실패 · 새로고침 후 다시 시도해 주세요.";
+        },
+      );
+    });
+  }
 });

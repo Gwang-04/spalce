@@ -21,16 +21,13 @@
       <section class="editor-entry" aria-labelledby="editorEntryTitle">
         <div>
           <h2 id="editorEntryTitle">캠퍼스 지도와 건물 안에서 함께 즐겨요</h2>
-          <p>
-            지도에서는 색을 고르고 원하는 칸을 클릭하세요. 건물 안의 호실에도
-            별도의 픽셀판이 있어요.
-          </p>
+          <p>캠퍼스 지도나 건물 안의 층 도면에 직접 색칠할 수 있어요.</p>
         </div>
         <a
-          id="openRoomEditor"
+          id="openFloorEditor"
           class="btn btn-primary"
           href="index.html#buildingSearch"
-          >건물 안 호실 선택</a
+          >건물 층 도면 선택</a
         >
       </section>
       <div class="page-heading">
@@ -47,7 +44,7 @@
         <section class="primary-content" aria-labelledby="mapTitle">
           <div class="section-heading">
             <h2 id="mapTitle">숭실대학교 서울캠퍼스</h2>
-            <span class="small muted">304 × 238 픽셀</span>
+            <span class="small muted"><span data-campus-size></span> 픽셀</span>
           </div>
           <section
             id="campusEditor"
@@ -70,7 +67,7 @@
               <dt>캔버스 ID</dt>
               <dd>soongsil-campus</dd>
               <dt>전체 크기</dt>
-              <dd>304 × 238</dd>
+              <dd data-campus-size></dd>
               <dt>현재 학과</dt>
               <dd id="canvasDepartment"></dd>
               <dt>점유된 픽셀</dt>
@@ -115,7 +112,7 @@
     </main>
     <footer class="site-footer">
       <span>Splace · 숭실대학교</span>
-      <span>캠퍼스 지도·호실 픽셀 색칠 · 로컬 데모</span>
+      <span>캠퍼스 지도 · 브라우저 저장</span>
     </footer>
     <script src="js/campus-geography.js"></script>
     <script src="js/data.js"></script>
@@ -127,10 +124,12 @@
     <script src="js/library-floor-plans.js"></script>
     <script src="js/mock-pixels.js"></script>
     <script src="js/common.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script src="js/firebase.js"></script>
     <script src="js/campus-state.js"></script>
     <script src="js/map.js"></script>
     <script src="js/campus-editor.js"></script>
     <script src="js/pixel.js"></script>
-    <!-- 캠퍼스는 campus-editor.js, 실내 호실은 room.html의 편집기를 사용합니다. -->
+    <!-- 이 페이지는 캠퍼스 지도를 색칠합니다. 실내 편집은 floor.html에서 시작합니다. -->
   </body>
 </html>

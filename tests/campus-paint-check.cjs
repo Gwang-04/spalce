@@ -8,7 +8,7 @@ const { chromium } = require(
 const root = path.resolve(__dirname, "..");
 
 (async function () {
-  const server = spawn(process.execPath, ["tools/serve.js"], {
+  const server = spawn(process.execPath, ["tools/serve.js", "--demo"], {
     cwd: root,
     env: { ...process.env, PORT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -53,14 +53,17 @@ const root = path.resolve(__dirname, "..");
         ({ x, y }) => {
           const viewport = document.getElementById("mapViewport"),
             scene = document.getElementById("mapScene");
+          const { columns, rows } = SPLACE_MAP_CONTEXT;
+          const relativeX = (x + 0.5) / columns;
+          const relativeY = (y + 0.5) / rows;
           viewport.scrollLeft =
-            ((x + 0.5) / 304) * scene.offsetWidth - viewport.clientWidth / 2;
+            relativeX * scene.offsetWidth - viewport.clientWidth / 2;
           viewport.scrollTop =
-            ((y + 0.5) / 238) * scene.offsetHeight - viewport.clientHeight / 2;
+            relativeY * scene.offsetHeight - viewport.clientHeight / 2;
           const rect = scene.getBoundingClientRect();
           return {
-            x: rect.left + ((x + 0.5) / 304) * rect.width,
-            y: rect.top + ((y + 0.5) / 238) * rect.height,
+            x: rect.left + relativeX * rect.width,
+            y: rect.top + relativeY * rect.height,
           };
         },
         { x, y },
@@ -71,7 +74,7 @@ const root = path.resolve(__dirname, "..");
       await page.mouse.click(p.x, p.y);
     }
     const pixelUrl = (x, y) =>
-      base + "/pixel.html?x=" + x + "&y=" + y + "&map=flat-campus-v2";
+      base + "/pixel.html?x=" + x + "&y=" + y + "&map=flat-campus-v3";
     await page.goto(base + "/index.html");
     await page.waitForURL("**/login.html?next=**");
     await login(page);
@@ -94,6 +97,9 @@ const root = path.resolve(__dirname, "..");
       await page.locator(".building-marker").first().isVisible(),
       false,
     );
+    await clickCell(50, 200);
+    assert.equal(await page.evaluate(() => getPixelAt(50, 200)), null);
+    assert.equal(await page.locator("#mapGrid").isVisible(), true);
     await clickCell(50, 200);
     assert.deepEqual(await page.evaluate(() => getPixelAt(50, 200)), {
       x: 50,
@@ -131,6 +137,7 @@ const root = path.resolve(__dirname, "..");
     await ready();
     await page.click('#campusPalette [data-color="#14B8A6"]');
     await clickCell(inside.x, inside.y);
+    await clickCell(inside.x, inside.y);
     assert.equal(
       await page.evaluate(() => getCanvasStats("info").claimed),
       seed.info + 1,
@@ -156,10 +163,15 @@ const root = path.resolve(__dirname, "..");
     await ready();
     await page.click('#campusPalette [data-color="#FFFFFF"]');
     const anchor = await cell(page, 50, 200);
+    const zoomBefore = parseInt(
+      await page.locator("#mapZoomLevel").textContent(),
+    );
     await page.mouse.move(anchor.x, anchor.y);
     await page.mouse.wheel(0, -120);
     await page.waitForFunction(
-      () => document.getElementById("mapZoomLevel").textContent === "650%",
+      (before) =>
+        parseInt(document.getElementById("mapZoomLevel").textContent) > before,
+      zoomBefore,
     );
     await page.mouse.click(anchor.x, anchor.y);
     assert.equal(
@@ -197,7 +209,7 @@ const root = path.resolve(__dirname, "..");
     await page.goto(
       base +
         "/login.html?next=" +
-        encodeURIComponent("pixel.html?x=50&y=200&map=flat-campus-v2"),
+        encodeURIComponent("pixel.html?x=50&y=200&map=flat-campus-v3"),
     );
     await login(page, "computer");
     await ready();
@@ -215,19 +227,19 @@ const root = path.resolve(__dirname, "..");
       "PASS precise wheel-zoom coordinates, no drag painting, explicit mode switch, white ownership and department overwrite",
     );
 
-    await page.goto(pixelUrl(303, 237));
+    await page.goto(pixelUrl(1215, 951));
     await ready();
     await page.locator("#mapViewport").focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     assert.equal(
-      await page.evaluate(() => getPixelAt(303, 237).departmentId),
+      await page.evaluate(() => getPixelAt(1215, 951).departmentId),
       "computer",
     );
     assert.deepEqual(
       await page.evaluate(() => SPLACE_MAP_CONTEXT.selectedPixel),
-      { x: 303, y: 237 },
+      { x: 1215, y: 951 },
     );
     const storageBefore = await page.evaluate(() =>
       localStorage.getItem(SPLACE_CAMPUS_CONFIG.storageKey),
@@ -246,7 +258,7 @@ const root = path.resolve(__dirname, "..");
           }) &&
           !validateCampusSnapshot({
             ...snapshot,
-            pixels: [{ x: 304, y: 0, color: "#FFFFFF", departmentId: "ai" }],
+            pixels: [{ x: 1216, y: 0, color: "#FFFFFF", departmentId: "ai" }],
           }) &&
           !SPLACE_CAMPUS_CONTEXT.submitPixel(-1, 0, "#FFFFFF")
         );
@@ -357,6 +369,61 @@ const root = path.resolve(__dirname, "..");
       "PASS sequential tabs and cooldown, all page sizes, corrupted storage preserved with actionable notice",
     );
 
+    const legacyPage = await browser.newPage();
+    await legacyPage.goto(base + "/login.html");
+    const legacySave = JSON.stringify({
+      canvasId: "soongsil-campus",
+      coordinateVersion: "flat-campus-v2",
+      columns: 304,
+      rows: 238,
+      updatedAt: "2026-11-01T00:00:00.000Z",
+      pixels: [{ x: 123, y: 100, color: "#123456", departmentId: "computer" }],
+      cooldowns: {},
+    });
+    await legacyPage.evaluate((save) => {
+      localStorage.setItem("splaceCampus:flat-campus-v2", save);
+    }, legacySave);
+    await login(legacyPage);
+    const splitPixels = await legacyPage.evaluate(() => getPixelSnapshot());
+    assert.equal(splitPixels.length, 16);
+    for (let y = 400; y < 404; y++) {
+      for (let x = 492; x < 496; x++) {
+        assert.deepEqual(splitPixels[(y - 400) * 4 + x - 492], {
+          x,
+          y,
+          color: "#123456",
+          departmentId: "computer",
+        });
+      }
+    }
+    await legacyPage.click('#campusPalette [data-color="#EF4444"]');
+    assert.equal(
+      await legacyPage.evaluate(() =>
+        SPLACE_CAMPUS_CONTEXT.submitPixel(493, 401, "#EF4444"),
+      ),
+      true,
+    );
+    await legacyPage.reload();
+    const saved = await legacyPage.evaluate(() => ({
+      original: localStorage.getItem(SPLACE_CAMPUS_CONFIG.legacyStorageKey),
+      edits: JSON.parse(localStorage.getItem(SPLACE_CAMPUS_CONFIG.storageKey))
+        .pixels,
+      painted: getPixelAt(493, 401),
+      adjacent: getPixelAt(494, 401),
+      claimed: getCanvasStats().claimed,
+    }));
+    assert.equal(saved.original, legacySave);
+    assert.deepEqual(saved.edits, [saved.painted]);
+    assert.equal(saved.painted.color, "#EF4444");
+    assert.equal(saved.painted.departmentId, "ai");
+    assert.equal(saved.adjacent.color, "#123456");
+    assert.equal(saved.adjacent.departmentId, "computer");
+    assert.equal(saved.claimed, 16);
+    await legacyPage.close();
+    console.log(
+      "PASS old saves expand into 4×4 cells with independent storage and ownership",
+    );
+
     const touch = await browser.newContext({
       viewport: { width: 390, height: 844 },
       isMobile: true,
@@ -369,7 +436,11 @@ const root = path.resolve(__dirname, "..");
     await mobile.click('#campusPalette [data-color="#EF4444"]');
     await mobile.click("#mapZoomIn");
     await mobile.click("#mapZoomIn");
-    const tap = await cell(mobile, 50, 200);
+    let tap = await cell(mobile, 50, 200);
+    await mobile.touchscreen.tap(tap.x, tap.y);
+    assert.equal(await mobile.evaluate(() => getPixelAt(50, 200)), null);
+    assert.equal(await mobile.locator("#mapGrid").isVisible(), true);
+    tap = await cell(mobile, 50, 200);
     await mobile.touchscreen.tap(tap.x, tap.y);
     assert.equal(
       await mobile.evaluate(() => getPixelAt(50, 200).color),
